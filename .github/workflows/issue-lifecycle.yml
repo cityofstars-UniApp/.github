@@ -1,0 +1,115 @@
+name: Issue lifecycle
+
+on:
+  workflow_call:
+    inputs:
+      app-client-id:
+        description: Issue management App client ID; pass vars.DSH_ISSUE_APP_CLIENT_ID from the caller.
+        required: true
+        type: string
+      governance-ref:
+        description: Ref of cityofstars-UniApp/governance to run.
+        required: false
+        type: string
+        default: main
+      repository:
+        description: Target repository as owner/name; blank uses the caller repository.
+        required: false
+        type: string
+        default: ''
+      organization:
+        description: Organization that owns the Project.
+        required: false
+        type: string
+        default: cityofstars-UniApp
+      project-number:
+        description: ProjectV2 number.
+        required: false
+        type: number
+        default: 1
+      project-title:
+        description: Expected ProjectV2 title; a mismatch fails the run.
+        required: false
+        type: string
+        default: UniApp Issue Management
+      statuses:
+        description: Comma-separated Status option names, in workflow order.
+        required: false
+        type: string
+        default: In Box, Backlog, Ready, In Progress, In Review, Done, No Action
+      priority-field:
+        description: Project single-select field that holds Priority.
+        required: false
+        type: string
+        default: Priority
+      start-date-field:
+        description: Project date field that holds Start Date.
+        required: false
+        type: string
+        default: Start Date
+      lifecycle-actor:
+        description: App login that owns automated Status transitions.
+        required: false
+        type: string
+        default: uniapp-issue-management
+      project-time-zone:
+        description: IANA time zone used for Project dates.
+        required: false
+        type: string
+        default: Asia/Shanghai
+    secrets:
+      DSH_ISSUE_APP_PRIVATE_KEY:
+        description: Private key of the Issue management App.
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  lifecycle:
+    name: Issue lifecycle
+    if: >-
+      (github.event_name != 'pull_request_review' || github.event.review.state == 'changes_requested') &&
+      (github.event_name != 'pull_request' || github.event.action != 'edited' || github.event.changes.body != null)
+    concurrency:
+      group: issue-lifecycle-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    env:
+      POLICY_ORGANIZATION: ${{ inputs.organization }}
+      POLICY_REPOSITORY: ${{ inputs.repository }}
+      POLICY_PROJECT_NUMBER: ${{ inputs.project-number }}
+      POLICY_PROJECT_TITLE: ${{ inputs.project-title }}
+      POLICY_STATUSES: ${{ inputs.statuses }}
+      POLICY_PRIORITY_FIELD: ${{ inputs.priority-field }}
+      POLICY_START_DATE_FIELD: ${{ inputs.start-date-field }}
+      POLICY_LIFECYCLE_ACTOR: ${{ inputs.lifecycle-actor }}
+      POLICY_PROJECT_TIME_ZONE: ${{ inputs.project-time-zone }}
+    steps:
+      - name: Resolve target repository
+        id: target
+        env:
+          TARGET_REPOSITORY: ${{ inputs.repository }}
+        run: |
+          full="${TARGET_REPOSITORY:-${GITHUB_REPOSITORY}}"
+          echo "owner=${full%%/*}" >> "${GITHUB_OUTPUT}"
+          echo "name=${full##*/}" >> "${GITHUB_OUTPUT}"
+      - name: Check out governance policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: cityofstars-UniApp/governance
+          ref: ${{ inputs.governance-ref }}
+          path: .governance
+          persist-credentials: false
+      - name: Create project token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.DSH_ISSUE_APP_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.name }}
+      - name: Handle repository event
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: node .governance/.github/issue-management/policy.mjs lifecycle

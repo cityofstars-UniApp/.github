@@ -1,0 +1,19 @@
+{
+  "organization": "cityofstars-UniApp",
+  "repository": "UniApp",
+  "projectNumber": 1,
+  "projectTitle": "UniApp Issue Management",
+  "lifecycleActor": "uniapp-issue-management",
+  "priorityField": "Priority",
+  "startDateField": "Start Date",
+  "projectTimeZone": "Asia/Shanghai",
+  "statuses": [
+    "In Box",
+    "Backlog",
+    "Ready",
+    "In Progress",
+    "In Review",
+    "Done",
+    "No Action"
+  ]
+}
