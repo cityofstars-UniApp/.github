@@ -1,0 +1,121 @@
+# governance
+
+`cityofstars-UniApp` 各仓库共用的 Issue 治理逻辑：PR 元数据策略检查 + Issue/Project 生命周期同步。
+代码以 reusable workflow 形式提供，调用方只保留触发器和薄壳，规则只有这一份。
+
+- [.github/issue-management/](.github/issue-management/README.md)：策略脚本、规则、测试、默认配置
+- [.github/workflows/issue-policy.yml](.github/workflows/issue-policy.yml)：`workflow_call`，PR 策略检查
+- [.github/workflows/issue-lifecycle.yml](.github/workflows/issue-lifecycle.yml)：`workflow_call`，Issue/Project 生命周期
+
+## 接入新 repo
+
+### 1. 把 Issue 治理 App 的安装范围改成 All repositories
+
+App（登录名默认 `uniapp-issue-management`）必须在 Settings → GitHub Apps → 该 App → Install App 中
+对本组织选择 **All repositories**，否则新 repo 拿不到 token，`Issue lifecycle` 会在创建 token 时失败。
+`issue-policy` 只需 Issues + Organization Projects **读**权限；`issue-lifecycle` 需要
+Issues + Organization Projects **写**权限（它要 `addProjectV2ItemById` / `updateProjectV2ItemFieldValue`）。
+
+### 2. 在新 repo 配置 vars 与 secret
+
+| 名称 | 类型 | 用途 |
+| --- | --- | --- |
+| `DSH_ISSUE_APP_CLIENT_ID` | Repo/Org variable | App client id；`vars` 不会随 reusable workflow 继承，必须由调用方作为 `app-client-id` 输入传入 |
+| `DSH_ISSUE_APP_PRIVATE_KEY` | Repo/Org secret | App 私钥；靠 `secrets: inherit` 传给 `DSH_ISSUE_APP_PRIVATE_KEY` |
+
+`secrets: inherit` 会把所有 secret 传进来，但 reusable workflow 仍须在 `on.workflow_call.secrets`
+中声明它才会被解析，所以调用方不用改名，secret 名保持 `DSH_ISSUE_APP_PRIVATE_KEY` 即可。
+
+### 3. 添加两条薄壳 workflow
+
+`.github/workflows/issue-policy.yml`：
+
+```yaml
+name: Issue policy
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review, review_requested]
+  pull_request_review:
+    types: [submitted]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  policy:
+    name: Issue policy
+    uses: cityofstars-UniApp/governance/.github/workflows/issue-policy.yml@main
+    with:
+      app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
+    secrets: inherit
+```
+
+`.github/workflows/issue-lifecycle.yml`：
+
+```yaml
+name: Issue lifecycle
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled, closed, reopened, typed, untyped, field_added, field_removed]
+  pull_request:
+    types: [opened, edited, reopened, review_requested]
+  pull_request_review:
+    types: [submitted]
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    name: Issue lifecycle
+    uses: cityofstars-UniApp/governance/.github/workflows/issue-lifecycle.yml@main
+    with:
+      app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
+    secrets: inherit
+```
+
+触发事件类型必须留在调用方：reusable workflow 不能声明 `issues` / `pull_request` /
+`pull_request_review`。并发组（`issue-lifecycle-<number>`，`cancel-in-progress: false`）和
+job 级 `if:` 门在 reusable workflow 里，不需要在调用方重复。
+
+`@main` 便于联调；稳定后请改用 tag（如 `@v1`），并把调用方与 tag 一起升级。
+
+### 4. 新建 Project 时覆盖默认值
+
+治理默认值对齐 UniApp 的 Project #1。若新 repo 的 Project 不同（编号/标题/Status 选项/字段名/时区），
+在 `with:` 里覆盖即可，其余保持默认：
+
+```yaml
+    with:
+      app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
+      project-number: 2
+      project-title: My Repo Issue Management
+      statuses: In Box, Backlog, Ready, In Progress, In Review, Done, No Action
+```
+
+| 输入 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `app-client-id` | string | 必填 | App client id |
+| `governance-ref` | string | `main` | 跑的 governance ref（脚本 checkout 用） |
+| `repository` | string | 空 = 调用方 `GITHUB_REPOSITORY` | 目标仓库，`owner/name` 或裸名 |
+| `organization` | string | `cityofstars-UniApp` | Project 所属组织，也用作 App token 的 owner |
+| `project-number` | number | `1` | ProjectV2 编号 |
+| `project-title` | string | `UniApp Issue Management` | 标题不匹配直接失败 |
+| `statuses` | string | `In Box, Backlog, Ready, In Progress, In Review, Done, No Action` | 状态机顺序 |
+| `priority-field` | string | `Priority` | Project 单选字段 |
+| `start-date-field` | string | `Start Date` | Project 日期字段 |
+| `lifecycle-actor` | string | `uniapp-issue-management` | 自动改状态的 App 登录名 |
+| `project-time-zone` | string | `Asia/Shanghai` | 日期换算时区 |
+
+### 5. 更新分支保护的 required checks
+
+reusable workflow 的 check 名是 `<调用方 job 名> / <被调用 workflow job 名>`，两条都是
+`Issue policy / Issue policy`、`Issue lifecycle / Issue lifecycle`。required check 是精确字符串匹配，
+所以**先**在分支保护里加新名字（旧名字可保留到下个 PR 合入后再删），否则迁移 PR 会永远等一个不会出现的 check。
+
+## 本地验证
+
+```sh
+node --test .github/issue-management/policy.test.mjs
+```
+
+keyless 运行，不需要 token 或网络。测试覆盖规则、传输、快照、生命周期分发，以及两个 reusable workflow 的
+权限/步骤/输入声明；`ISSUE_TEMPLATE`、PR 模板与 skill 相关断言属于调用方仓库，路径不存在时自动 skip。
