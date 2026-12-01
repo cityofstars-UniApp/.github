@@ -47,6 +47,7 @@ jobs:
     uses: cityofstars-UniApp/governance/.github/workflows/issue-policy.yml@main
     with:
       app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
+      governance-ref: main
     secrets: inherit
 ```
 
@@ -69,6 +70,7 @@ jobs:
     uses: cityofstars-UniApp/governance/.github/workflows/issue-lifecycle.yml@main
     with:
       app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
+      governance-ref: main
     secrets: inherit
 ```
 
@@ -76,7 +78,12 @@ jobs:
 `pull_request_review`。并发组（`issue-lifecycle-<number>`，`cancel-in-progress: false`）和
 job 级 `if:` 门在 reusable workflow 里，不需要在调用方重复。
 
-`@main` 便于联调；稳定后请改用 tag（如 `@v1`），并把调用方与 tag 一起升级。
+`@main` 便于联调；稳定后请改用 tag（如 `@v1`）。
+
+**硬规则：`uses: ...@X` 与 `with.governance-ref: X` 必须成对修改，且必须是同一个 ref。**
+workflow 定义取自 `uses` 的 ref，脚本却从 `governance-ref` 的 ref 检出：
+只改一个就会得到"新 YAML + 旧脚本"或"旧 YAML 不认识新输入"的错配。`governance-ref` 是必填输入，
+没有默认值，漏传会在 workflow 校验阶段直接失败。
 
 ### 4. 新建 Project 时覆盖默认值
 
@@ -86,6 +93,7 @@ job 级 `if:` 门在 reusable workflow 里，不需要在调用方重复。
 ```yaml
     with:
       app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
+      governance-ref: main
       project-number: 2
       project-title: My Repo Issue Management
       statuses: In Box, Backlog, Ready, In Progress, In Review, Done, No Action
@@ -94,7 +102,7 @@ job 级 `if:` 门在 reusable workflow 里，不需要在调用方重复。
 | 输入 | 类型 | 默认 | 说明 |
 | --- | --- | --- | --- |
 | `app-client-id` | string | 必填 | App client id |
-| `governance-ref` | string | `main` | 跑的 governance ref（脚本 checkout 用） |
+| `governance-ref` | string | 必填 | 跑的 governance ref；必须与 `uses` 的 `@X` 一致 |
 | `repository` | string | 空 = 调用方 `GITHUB_REPOSITORY` | 目标仓库，`owner/name` 或裸名 |
 | `organization` | string | `cityofstars-UniApp` | Project 所属组织，也用作 App token 的 owner |
 | `project-number` | number | `1` | ProjectV2 编号 |

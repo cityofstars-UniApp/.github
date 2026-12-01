@@ -44,6 +44,14 @@ const missingCallerLayout = 'the calling repository editorial layout is not pres
 const skipWithoutCallerLayout = (path) =>
   existsSync(new URL(path, import.meta.url)) ? false : missingCallerLayout
 
+/**
+ * Read one workflow with checkout-independent line endings.
+ * @param {string} file File name inside ../workflows.
+ * @returns {string} Workflow source using LF line endings.
+ */
+const readWorkflow = (file) =>
+  readFileSync(new URL(`../workflows/${file}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+
 const projectGraphqlData = ({
   projectItem = true,
   priority = null,
@@ -1011,7 +1019,7 @@ test('performs no lifecycle requests for removed signals or title-only edits', a
 })
 
 test('keeps trusted preflight before token minting and required policy unconditional', () => {
-  const source = readFileSync(new URL('../workflows/issue-policy.yml', import.meta.url), 'utf8')
+  const source = readWorkflow('issue-policy.yml')
   const job = source.slice(source.indexOf('  policy:'))
   assert.ok(job.includes('    name: Issue policy'))
   assert.ok(!job.slice(0, job.indexOf('    steps:')).includes('    if:'))
@@ -1059,7 +1067,7 @@ test('keeps trusted preflight before token minting and required policy unconditi
 
 test('exposes every policy value as a workflow_call input with the current default', () => {
   for (const file of ['issue-policy.yml', 'issue-lifecycle.yml']) {
-    const source = readFileSync(new URL(`../workflows/${file}`, import.meta.url), 'utf8')
+    const source = readWorkflow(file)
     const inputs = source.slice(source.indexOf('    inputs:'), source.indexOf('    secrets:'))
     for (const [name, value] of [
       ['project-number', String(config.projectNumber)],
@@ -1083,11 +1091,24 @@ test('exposes every policy value as a workflow_call input with the current defau
   }
 })
 
+test('requires the governance ref so a caller cannot drift from its uses ref', () => {
+  for (const file of ['issue-policy.yml', 'issue-lifecycle.yml']) {
+    const source = readWorkflow(file)
+    const inputs = source.slice(source.indexOf('    inputs:'), source.indexOf('    secrets:'))
+    const block = inputs.slice(
+      inputs.indexOf('      governance-ref:'),
+      inputs.indexOf('      repository:'),
+    )
+    assert.match(block, /^ {8}required: true$/m, `${file} requires governance-ref`)
+    assert.doesNotMatch(block, /^ {8}default:/m, `${file} has no governance-ref default`)
+  }
+})
+
 
 test('runs trusted rollout selection with absent and present capability markers', { skip: process.platform === 'win32' ? 'The policy workflow executes under hosted Ubuntu bash' : false }, (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-policy-rollout-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
-  const source = readFileSync(new URL('../workflows/issue-policy.yml', import.meta.url), 'utf8')
+  const source = readWorkflow('issue-policy.yml')
   const script = source.slice(source.indexOf('      - name: Determine policy eligibility'))
     .split('        run: |\n')[1]
     .split('      - name: Create Project read token')[0]
@@ -1129,7 +1150,7 @@ test('runs trusted rollout selection with absent and present capability markers'
 })
 
 test('allocates lifecycle runners only for relevant reviews and PR body edits', () => {
-  const source = readFileSync(new URL('../workflows/issue-lifecycle.yml', import.meta.url), 'utf8')
+  const source = readWorkflow('issue-lifecycle.yml')
   // Event types belong to the caller workflow; the reusable workflow owns the gate and serialization.
   const triggers = source.slice(source.indexOf('on:'), source.indexOf('permissions:'))
   assert.doesNotMatch(

@@ -8,10 +8,9 @@ on:
         required: true
         type: string
       governance-ref:
-        description: Ref of cityofstars-UniApp/governance to run.
-        required: false
+        description: Ref of cityofstars-UniApp/governance to run; must be the same ref as the caller's uses.
+        required: true
         type: string
-        default: main
       repository:
         description: Target repository as owner/name; blank uses the caller repository.
         required: false

@@ -66,7 +66,7 @@ Project mutations for one Issue or PR are serialized by the `issue-lifecycle-<nu
 | `POLICY_LIFECYCLE_ACTOR` | `lifecycle-actor` | `uniapp-issue-management` |
 | `POLICY_PROJECT_TIME_ZONE` | `project-time-zone` | `Asia/Shanghai` |
 
-`GITHUB_REPOSITORY` is split into owner and name; an explicit `repository` input may be `owner/name` or a bare name. The policy reads the Project custom single-select `Priority` field, not a native organization Issue Priority field, so Project-local planning fields need no separate organization Issue Fields permission. Maintainers set Project Priority manually; Issue audits remove PR-only kinds and retired label aliases before validating the remaining metadata. There is no field migration or Priority synchronization.
+`GITHUB_REPOSITORY` is split into owner and name; an explicit `repository` input may be `owner/name` or a bare name. Two inputs are workflow plumbing and have no environment variable: `app-client-id` is the App client ID (the caller passes its `DSH_ISSUE_APP_CLIENT_ID` variable, because `vars` are not inherited), and `governance-ref` is required with no default and must repeat the ref in the caller's `uses` so the workflow definition and the checked-out scripts never drift apart. The policy reads the Project custom single-select `Priority` field, not a native organization Issue Priority field, so Project-local planning fields need no separate organization Issue Fields permission. Maintainers set Project Priority manually; Issue audits remove PR-only kinds and retired label aliases before validating the remaining metadata. There is no field migration or Priority synchronization.
 
 Before removing a legacy organization field, compare every value with its Project value, including archived Project items.
 
