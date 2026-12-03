@@ -23,7 +23,7 @@ const PROJECT_ITEMS_QUERY = `
                 number
                 state
                 stateReason
-                status { name category }
+                status { name }
                 repository { nameWithOwner }
               }
             }
