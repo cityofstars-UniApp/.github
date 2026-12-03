@@ -194,6 +194,8 @@ GitHub Actions 不支持原生的 `projects_v2_item` 触发器，因此 `issue-s
 `schedule` 或 `workflow_dispatch` 触发。需要实时性更高时，可接入组织级 Project webhook 和外部接收器，
 再由接收器触发同步。
 
+未来实时 webhook 方案的详细架构、幂等、安全和迁移步骤见 [WEBHOOK-SYNC-PLAN.md](WEBHOOK-SYNC-PLAN.md)。
+
 ## 8. PR / Review 事件与看板行为
 
 状态流转只作用于 PR 正文中的关闭型引用 Issue，例如：

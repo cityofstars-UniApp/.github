@@ -7,6 +7,7 @@
 - [.github/workflows/issue-policy.yml](.github/workflows/issue-policy.yml)：`workflow_call`，PR 策略检查
 - [.github/workflows/issue-lifecycle.yml](.github/workflows/issue-lifecycle.yml)：`workflow_call`，Issue/Project 生命周期
 - [.github/workflows/issue-state-sync.yml](.github/workflows/issue-state-sync.yml)：`workflow_call`，按 Project Status 反向同步 Issue 开关状态
+- [WEBHOOK-SYNC-PLAN.md](WEBHOOK-SYNC-PLAN.md)：未来基于 Project webhook 的实时同步方案
 
 ## 接入新 repo
 
