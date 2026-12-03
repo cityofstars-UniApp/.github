@@ -324,10 +324,11 @@ export async function setStatus(number, status) {
  * @returns {Promise<object>} Updated Issue payload.
  */
 export async function updateIssueState(number, desired, repository = config.repository) {
-  const body =
-    desired.state === 'closed'
-      ? { state: 'closed', state_reason: desired.stateReason }
-      : { state: 'open' }
+  const body = {
+    state: desired.state,
+    status: desired.issueStatus,
+    ...(desired.state === 'closed' ? { state_reason: desired.stateReason } : {}),
+  }
   const full = repository.includes('/') ? repository : `${repositoryOwner}/${repository}`
   return api(`/repos/${full}/issues/${number}`, {
     method: 'PATCH',

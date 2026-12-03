@@ -8,6 +8,15 @@
   "priorityField": "Priority",
   "startDateField": "Start Date",
   "projectTimeZone": "Asia/Shanghai",
+  "issueStatusMap": {
+    "In Box": "Todo",
+    "Backlog": "Backlog",
+    "Ready": "Todo",
+    "In Progress": "In progress",
+    "In Review": "In review",
+    "Done": "Done",
+    "No Action": "Not planned"
+  },
   "statuses": [
     "In Box",
     "Backlog",

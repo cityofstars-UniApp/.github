@@ -4,7 +4,7 @@
 
 ## 目标
 
-当前的 [Issue state sync](.github/workflows/issue-state-sync.yml) 通过轮询 ProjectV2 同步 Issue 的 open/closed 状态。轮询存在延迟，也会产生固定 Actions 消耗。
+当前的 [Issue state sync](.github/workflows/issue-state-sync.yml) 通过轮询 ProjectV2 同步 Issue 原生 Status 和 open/closed 状态。轮询存在延迟，也会产生固定 Actions 消耗。
 
 未来可接入组织级 Project webhook，在 Status 变化后立即触发同步：
 
@@ -38,7 +38,7 @@ GitHub Organization
               └── repository_dispatch 或 workflow_dispatch
                     └── Issue state sync workflow
                           └── 重新读取 Project Status
-                                └── PATCH Issue state
+                                └── PATCH Issue status/state
 ~~~
 
 接收器可以部署在 Cloudflare Worker、Cloud Run、AWS Lambda 或现有后端服务上。
@@ -174,9 +174,9 @@ POST /repos/{owner}/{repo}/actions/workflows/issue-state-sync.yml/dispatches
 ## 验收标准
 
 - 修改 Status 后，Issue 在目标延迟内更新
-- `Done` 关闭为 `completed`
-- `No Action` 关闭为 `not_planned`
-- 其他 Status 下 Issue 保持或恢复 open
+- `Done` 映射到 Issue `Done` 并关闭为 `completed`
+- `No Action` 映射到 Issue `Not planned` 并关闭为 `not_planned`
+- 其他 Status 按映射更新 Issue 原生 Status，并保持或恢复 open
 - 重复 webhook 不产生重复写入
 - 乱序事件不会覆盖最新 Status
 - webhook 验签失败时拒绝请求

@@ -776,19 +776,28 @@ test('rejects a missing, non-select, or Issue-level Priority field', async (t) =
   assert.equal(requests.length, 3)
 })
 
-test('maps Project Status to the authoritative Issue state', () => {
+test('maps Project Status to the authoritative Issue state and status', () => {
   assert.deepEqual(issueStateForProjectStatus('Done'), {
     state: 'closed',
     stateReason: 'completed',
+    issueStatus: 'Done',
   })
   assert.deepEqual(issueStateForProjectStatus('No Action'), {
     state: 'closed',
     stateReason: 'not_planned',
+    issueStatus: 'Not planned',
   })
-  for (const status of ['In Box', 'Backlog', 'Ready', 'In Progress', 'In Review']) {
+  for (const [status, issueStatus] of [
+    ['In Box', 'Todo'],
+    ['Backlog', 'Backlog'],
+    ['Ready', 'Todo'],
+    ['In Progress', 'In progress'],
+    ['In Review', 'In review'],
+  ]) {
     assert.deepEqual(issueStateForProjectStatus(status), {
       state: 'open',
       stateReason: null,
+      issueStatus,
     })
   }
   assert.equal(issueStateForProjectStatus(null), null)
@@ -812,6 +821,7 @@ test('synchronizes Issue states from Project Status', async (t) => {
         number: 1,
         state: 'OPEN',
         stateReason: null,
+        status: { name: 'Backlog', category: 'backlog' },
         repository: { nameWithOwner: repository },
       },
     },
@@ -822,6 +832,7 @@ test('synchronizes Issue states from Project Status', async (t) => {
         number: 2,
         state: 'CLOSED',
         stateReason: 'COMPLETED',
+        status: { name: 'Backlog', category: 'backlog' },
         repository: { nameWithOwner: repository },
       },
     },
@@ -832,6 +843,7 @@ test('synchronizes Issue states from Project Status', async (t) => {
         number: 3,
         state: 'OPEN',
         stateReason: null,
+        status: { name: 'In progress', category: 'started' },
         repository: { nameWithOwner: repository },
       },
     },
@@ -842,6 +854,7 @@ test('synchronizes Issue states from Project Status', async (t) => {
         number: 4,
         state: 'CLOSED',
         stateReason: 'COMPLETED',
+        status: { name: 'Done', category: 'completed' },
         repository: { nameWithOwner: repository },
       },
     },
@@ -893,8 +906,14 @@ test('synchronizes Issue states from Project Status', async (t) => {
 
   assert.deepEqual(await runIssueStateSync(), { scanned: 4, updated: 2 })
   assert.deepEqual(patches, [
-    { number: 1, body: { state: 'closed', state_reason: 'completed' } },
-    { number: 2, body: { state: 'open' } },
+    {
+      number: 1,
+      body: { state: 'closed', state_reason: 'completed', status: 'Done' },
+    },
+    {
+      number: 2,
+      body: { state: 'open', status: 'Backlog' },
+    },
   ])
 })
 test('synchronizes Issue states across repositories in organization scope', async (t) => {
@@ -913,6 +932,7 @@ test('synchronizes Issue states across repositories in organization scope', asyn
         number: 11,
         state: 'OPEN',
         stateReason: null,
+        status: { name: 'Backlog', category: 'backlog' },
         repository: { nameWithOwner: 'cityofstars-UniApp/app' },
       },
     },
@@ -923,6 +943,7 @@ test('synchronizes Issue states across repositories in organization scope', asyn
         number: 12,
         state: 'CLOSED',
         stateReason: 'NOT_PLANNED',
+        status: { name: 'Not planned', category: 'not_planned' },
         repository: { nameWithOwner: 'cityofstars-UniApp/docs' },
       },
     },
@@ -959,14 +980,15 @@ test('synchronizes Issue states across repositories in organization scope', asyn
   assert.deepEqual(patches, [
     {
       path: '/repos/cityofstars-UniApp/app/issues/11',
-      body: { state: 'closed', state_reason: 'completed' },
+      body: { state: 'closed', state_reason: 'completed', status: 'Done' },
     },
     {
       path: '/repos/cityofstars-UniApp/docs/issues/12',
-      body: { state: 'open' },
+      body: { state: 'open', status: 'Backlog' },
     },
   ])
 })
+
 test('does not treat pull request references as Issue associations', () => {
   const references = {
     all: [123, 1180, 1181],

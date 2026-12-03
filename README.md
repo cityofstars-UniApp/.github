@@ -96,11 +96,19 @@ job 级 `if:` 门在 reusable workflow 里，不需要在调用方重复。
 - 安装范围覆盖组织内所有仓库
 - 拥有 Issues write 和 Organization Projects read 权限
 
-Project Status 是 Issue 开关状态的更新源：
+Project Status 同时同步 Issue 的原生 status 和 open/closed 状态：
 
-- `Done`：关闭 Issue，原因为 `completed`
-- `No Action`：关闭 Issue，原因为 `not_planned`
-- `In Box`、`Backlog`、`Ready`、`In Progress`、`In Review`：确保 Issue 为 open
+| Project Status | Issue 原生 Status | Issue state |
+| --- | --- | --- |
+| `In Box` | `Todo` | open |
+| `Backlog` | `Backlog` | open |
+| `Ready` | `Todo` | open |
+| `In Progress` | `In progress` | open |
+| `In Review` | `In review` | open |
+| `Done` | `Done` | closed + `completed` |
+| `No Action` | `Not planned` | closed + `not_planned` |
+
+GitHub 原生 Issue Status 没有 `In Box` 和 `Ready`，所以这两个 Project 状态都映射为原生 `Todo`。
 
 如需只同步单个仓库，可以在 reusable workflow 调用中传 `scope: repository` 和 `repository: owner/name`。
 GitHub Actions 不支持原生 `projects_v2_item` 触发器，实时 webhook 方案见

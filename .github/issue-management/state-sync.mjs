@@ -23,6 +23,7 @@ const PROJECT_ITEMS_QUERY = `
                 number
                 state
                 stateReason
+                status { name category }
                 repository { nameWithOwner }
               }
             }
@@ -72,9 +73,11 @@ export async function runIssueStateSync({ scope = config.scope } = {}) {
 
       const currentState = content.state?.toLowerCase()
       const currentReason = content.stateReason?.toLowerCase() ?? null
+      const currentStatus = content.status?.name
       const stateMatches = currentState === desired.state
       const reasonMatches = desired.state === 'open' || currentReason === desired.stateReason
-      if (stateMatches && reasonMatches) continue
+      const statusMatches = currentStatus === desired.issueStatus
+      if (stateMatches && reasonMatches && statusMatches) continue
 
       await updateIssueState(content.number, desired, content.repository.nameWithOwner)
       updated += 1

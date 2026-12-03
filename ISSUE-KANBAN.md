@@ -172,15 +172,17 @@ No Action
 
 `Issue state sync` 以 Project Status 为源，默认由 `governance` 仓库定时扫描整个组织的 Project，并反向同步 Issue 的 open/closed 状态：
 
-| Project Status | Issue 状态 |
-| --- | --- |
-| `Done` | `closed`，关闭原因 `completed` |
-| `No Action` | `closed`，关闭原因 `not_planned` |
-| `In Box` | `open` |
-| `Backlog` | `open` |
-| `Ready` | `open` |
-| `In Progress` | `open` |
-| `In Review` | `open` |
+| Project Status | Issue 原生 Status | Issue state |
+| --- | --- | --- |
+| `In Box` | `Todo` | `open` |
+| `Backlog` | `Backlog` | `open` |
+| `Ready` | `Todo` | `open` |
+| `In Progress` | `In progress` | `open` |
+| `In Review` | `In review` | `open` |
+| `Done` | `Done` | `closed`，关闭原因 `completed` |
+| `No Action` | `Not planned` | `closed`，关闭原因 `not_planned` |
+
+GitHub 原生 Issue Status 固定为 `Backlog`、`Todo`、`In progress`、`In review`、`Done`、`Not planned`、`Duplicate`。Project 的 `In Box` 和 `Ready` 不在其中，因此都映射到原生 `Todo`。
 
 同步逻辑：
 
@@ -188,7 +190,7 @@ No Action
 - 默认 `scope: organization`，处理 Project 内所有仓库的 Issue；PR item 跳过。
 - `scope: repository` 时只处理 `repository` 输入指定的仓库。
 - 状态与 Issue 开关状态一致时不发请求。
-- 状态不一致时通过 REST API 更新 Issue。
+- 状态不一致时通过 REST API 同时更新 Issue 原生 Status 和 open/closed state。
 - 未知或已清空的 Status 不参与同步。
 - 同步更新 Issue 后产生的 `issues` 事件如果由 lifecycle App 发起，不会再反向改写 Project Status，避免 reopened 被强制改成 `In Box`。
 

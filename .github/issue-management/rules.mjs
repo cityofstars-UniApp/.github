@@ -5,6 +5,15 @@ import config from './config.mjs'
 const ISSUE_TYPES = ['Task', 'Bug', 'Feature']
 const ISSUE_TYPE_SET = new Set(ISSUE_TYPES)
 const PRIORITIES = ['p0', 'p1', 'p2', 'p3']
+const ISSUE_STATUS_NAMES = new Set([
+  'Backlog',
+  'Todo',
+  'In progress',
+  'In review',
+  'Done',
+  'Not planned',
+  'Duplicate',
+])
 const PR_KINDS = new Set([
   'kind/feature',
   'kind/bug-fix',
@@ -57,6 +66,12 @@ if (typeof config.startDateField !== 'string' || !config.startDateField) {
 }
 if (typeof config.projectTimeZone !== 'string' || !config.projectTimeZone) {
   throw new Error('config.projectTimeZone 未设置')
+}
+for (const status of config.statuses) {
+  const issueStatus = config.issueStatusMap?.[status]
+  if (!ISSUE_STATUS_NAMES.has(issueStatus)) {
+    throw new Error(`Issue Status 映射缺失或非法：${status} -> ${issueStatus}`)
+  }
 }
 Intl.DateTimeFormat('en-US', { timeZone: config.projectTimeZone })
 
@@ -125,12 +140,18 @@ export function nextResolvingIssueStatus(currentStatus, command, currentStatusAc
 /**
  * Translate a Project Status into the Issue open/closed state it owns.
  * @param {string|null} status Current Project Status.
- * @returns {{state: 'open'|'closed', stateReason: 'completed'|'not_planned'|null}|null} Desired Issue state.
+ * @returns {{state: 'open'|'closed', stateReason: 'completed'|'not_planned'|null, issueStatus: string}|null} Desired Issue state.
  */
 export function issueStateForProjectStatus(status) {
-  if (status === STATUS.done) return { state: 'closed', stateReason: 'completed' }
-  if (status === STATUS.noAction) return { state: 'closed', stateReason: 'not_planned' }
-  if (config.statuses.includes(status)) return { state: 'open', stateReason: null }
+  const issueStatus = config.issueStatusMap?.[status]
+  if (!issueStatus) return null
+  if (status === STATUS.done) {
+    return { state: 'closed', stateReason: 'completed', issueStatus }
+  }
+  if (status === STATUS.noAction) {
+    return { state: 'closed', stateReason: 'not_planned', issueStatus }
+  }
+  if (config.statuses.includes(status)) return { state: 'open', stateReason: null, issueStatus }
   return null
 }
 /**
