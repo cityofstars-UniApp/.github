@@ -1,6 +1,6 @@
 # Project Webhook 实时同步未来方案
 
-> 状态：**未实现，仅作为未来方案记录**。当前生效方案仍是调用方 `schedule` 或 `workflow_dispatch` 触发的定时/手动同步。
+> 状态：**未实现，仅作为未来方案记录**。当前生效方案仍是 `governance` 仓库中的 `schedule` / `workflow_dispatch` 定时或手动同步。
 
 ## 目标
 

@@ -4,6 +4,7 @@
 
 - [`.github/workflows/issue-lifecycle.yml`](.github/workflows/issue-lifecycle.yml)：Issue/PR 事件驱动的看板维护
 - [`.github/workflows/issue-state-sync.yml`](.github/workflows/issue-state-sync.yml)：按 Project Status 反向同步 Issue 开关状态
+- [`.github/workflows/issue-state-sync-schedule.yml`](.github/workflows/issue-state-sync-schedule.yml)：在 governance 仓库定时/手动调度全组织同步
 - 脚本入口：`.github/issue-management/policy.mjs lifecycle|sync-issue-states`
 - 主要实现：`.github/issue-management/lifecycle.mjs`、`state-sync.mjs`、`rules.mjs`、`github.mjs`
 
@@ -169,7 +170,7 @@ No Action
 
 ## 7. 看板到 Issue 状态同步
 
-`Issue state sync` 以 Project Status 为源，反向同步 Issue 的 open/closed 状态：
+`Issue state sync` 以 Project Status 为源，默认由 `governance` 仓库定时扫描整个组织的 Project，并反向同步 Issue 的 open/closed 状态：
 
 | Project Status | Issue 状态 |
 | --- | --- |
@@ -184,15 +185,23 @@ No Action
 同步逻辑：
 
 - 查询配置 Project 中的全部 item。
-- 只处理目标仓库中的 Issue；PR 和其他仓库的 item 跳过。
+- 默认 `scope: organization`，处理 Project 内所有仓库的 Issue；PR item 跳过。
+- `scope: repository` 时只处理 `repository` 输入指定的仓库。
 - 状态与 Issue 开关状态一致时不发请求。
 - 状态不一致时通过 REST API 更新 Issue。
 - 未知或已清空的 Status 不参与同步。
 - 同步更新 Issue 后产生的 `issues` 事件如果由 lifecycle App 发起，不会再反向改写 Project Status，避免 reopened 被强制改成 `In Box`。
 
-GitHub Actions 不支持原生的 `projects_v2_item` 触发器，因此 `issue-state-sync.yml` 需要由调用方通过
-`schedule` 或 `workflow_dispatch` 触发。需要实时性更高时，可接入组织级 Project webhook 和外部接收器，
-再由接收器触发同步。
+`governance` 仓库中的 [`issue-state-sync-schedule.yml`](.github/workflows/issue-state-sync-schedule.yml) 已配置：
+
+- `schedule`：每 15 分钟自动同步整个组织
+- `workflow_dispatch`：在 governance Actions 页面手动立即同步
+- `scope: organization`：默认不按业务仓库过滤
+
+业务仓库不需要各自安装同步 workflow。`governance` 使用组织级 GitHub App token 读取 Project 并更新各仓库 Issue。
+
+GitHub Actions 不支持原生的 `projects_v2_item` 触发器，因此实时性仍取决于定时任务。需要实时性更高时，
+可接入组织级 Project webhook 和外部接收器，再由接收器触发同步。
 
 未来实时 webhook 方案的详细架构、幂等、安全和迁移步骤见 [WEBHOOK-SYNC-PLAN.md](WEBHOOK-SYNC-PLAN.md)。
 

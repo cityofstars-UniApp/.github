@@ -318,16 +318,18 @@ export async function setStatus(number, status) {
 
 /**
  * Update an Issue's open/closed state from the Project Status source of truth.
- * @param {number} number Same-repository Issue number.
+ * @param {number} number Issue number.
  * @param {{state: 'open'|'closed', stateReason: 'completed'|'not_planned'|null}} desired Desired Issue state.
+ * @param {string} repository Repository as owner/name, or a bare name under the configured owner.
  * @returns {Promise<object>} Updated Issue payload.
  */
-export async function updateIssueState(number, desired) {
+export async function updateIssueState(number, desired, repository = config.repository) {
   const body =
     desired.state === 'closed'
       ? { state: 'closed', state_reason: desired.stateReason }
       : { state: 'open' }
-  return api(`/repos/${repositoryOwner}/${config.repository}/issues/${number}`, {
+  const full = repository.includes('/') ? repository : `${repositoryOwner}/${repository}`
+  return api(`/repos/${full}/issues/${number}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
     headers: { 'Content-Type': 'application/json' },

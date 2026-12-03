@@ -37,9 +37,10 @@ const repositoryName = `${repositoryOwner}/${config.repository}`.toLowerCase()
 
 /**
  * Synchronize every Issue in the configured Project to the state implied by its Status.
+ * @param {{scope?: 'organization'|'repository'}} options Synchronization scope.
  * @returns {Promise<{scanned: number, updated: number}>} Synchronization counts.
  */
-export async function runIssueStateSync() {
+export async function runIssueStateSync({ scope = config.scope } = {}) {
   let cursor = null
   let scanned = 0
   let updated = 0
@@ -58,7 +59,12 @@ export async function runIssueStateSync() {
     for (const item of project.items.nodes) {
       const content = item.content
       if (content?.__typename !== 'Issue') continue
-      if (content.repository?.nameWithOwner?.toLowerCase() !== repositoryName) continue
+      if (
+        scope !== 'organization' &&
+        content.repository?.nameWithOwner?.toLowerCase() !== repositoryName
+      ) {
+        continue
+      }
 
       const desired = issueStateForProjectStatus(item.fieldValueByName?.name ?? null)
       if (!desired) continue
@@ -70,13 +76,13 @@ export async function runIssueStateSync() {
       const reasonMatches = desired.state === 'open' || currentReason === desired.stateReason
       if (stateMatches && reasonMatches) continue
 
-      await updateIssueState(content.number, desired)
+      await updateIssueState(content.number, desired, content.repository.nameWithOwner)
       updated += 1
     }
 
     cursor = project.items.pageInfo.hasNextPage ? project.items.pageInfo.endCursor : null
   } while (cursor)
 
-  process.stdout.write(`Issue state sync：检查 ${scanned} 个 Issue，更新 ${updated} 个。\n`)
+  process.stdout.write(`Issue state sync (${scope})：检查 ${scanned} 个 Issue，更新 ${updated} 个。\n`)
   return { scanned, updated }
 }

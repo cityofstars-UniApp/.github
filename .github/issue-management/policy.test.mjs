@@ -897,6 +897,76 @@ test('synchronizes Issue states from Project Status', async (t) => {
     { number: 2, body: { state: 'open' } },
   ])
 })
+test('synchronizes Issue states across repositories in organization scope', async (t) => {
+  const previousToken = process.env.GH_TOKEN
+  process.env.GH_TOKEN = 'test-token'
+  t.after(() => {
+    if (previousToken === undefined) delete process.env.GH_TOKEN
+    else process.env.GH_TOKEN = previousToken
+  })
+
+  const items = [
+    {
+      fieldValueByName: { name: 'Done' },
+      content: {
+        __typename: 'Issue',
+        number: 11,
+        state: 'OPEN',
+        stateReason: null,
+        repository: { nameWithOwner: 'cityofstars-UniApp/app' },
+      },
+    },
+    {
+      fieldValueByName: { name: 'Backlog' },
+      content: {
+        __typename: 'Issue',
+        number: 12,
+        state: 'CLOSED',
+        stateReason: 'NOT_PLANNED',
+        repository: { nameWithOwner: 'cityofstars-UniApp/docs' },
+      },
+    },
+  ]
+  const patches = []
+  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    if (url.endsWith('/graphql')) {
+      return Response.json({
+        data: {
+          organization: {
+            projectV2: {
+              title: config.projectTitle,
+              items: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: items,
+              },
+            },
+          },
+        },
+      })
+    }
+    if (options.method === 'PATCH') {
+      const path = new URL(url).pathname
+      patches.push({ path, body: JSON.parse(options.body) })
+      return Response.json({ ok: true })
+    }
+    return Response.json({ message: 'unexpected request' }, { status: 500 })
+  })
+
+  assert.deepEqual(await runIssueStateSync({ scope: 'organization' }), {
+    scanned: 2,
+    updated: 2,
+  })
+  assert.deepEqual(patches, [
+    {
+      path: '/repos/cityofstars-UniApp/app/issues/11',
+      body: { state: 'closed', state_reason: 'completed' },
+    },
+    {
+      path: '/repos/cityofstars-UniApp/docs/issues/12',
+      body: { state: 'open' },
+    },
+  ])
+})
 test('does not treat pull request references as Issue associations', () => {
   const references = {
     all: [123, 1180, 1181],
@@ -1338,17 +1408,37 @@ test('requires the governance ref so a caller cannot drift from its uses ref', (
 })
 
 
-test('declares the board-to-Issue state sync workflow', () => {
+test('declares the reusable board-to-Issue state sync workflow', () => {
   const source = readWorkflow('issue-state-sync.yml')
-  assert.match(source, /^name: Issue state sync$/m)
+  assert.match(source, /^name: Issue state sync reusable$/m)
   assert.match(source, /^  workflow_call:$/m)
+  assert.doesNotMatch(source, /^  schedule:$/m)
   assert.ok(source.includes('      app-client-id:\n'))
   assert.ok(source.includes('      governance-ref:\n'))
+  assert.ok(source.includes('      scope:\n'))
+  assert.ok(source.includes('        default: organization\n'))
   assert.ok(source.includes('permission-issues: write'))
   assert.ok(source.includes('permission-organization-projects: read'))
   assert.ok(source.includes('run: node .governance/.github/issue-management/policy.mjs sync-issue-states'))
-  assert.doesNotMatch(source, /^  schedule:$/m)
+  const organizationToken = source.slice(
+    source.indexOf('      - name: Create organization token'),
+    source.indexOf('      - name: Create repository token'),
+  )
+  assert.ok(organizationToken.includes('owner: ${{ inputs.organization }}'))
+  assert.doesNotMatch(organizationToken, /^ {10}repositories:/m)
 })
+
+test('schedules organization-wide state sync from governance', () => {
+  const source = readWorkflow('issue-state-sync-schedule.yml')
+  assert.match(source, /^name: Issue state sync$/m)
+  assert.match(source, /^  schedule:$/m)
+  assert.match(source, /^  workflow_dispatch:$/m)
+  assert.ok(source.includes('    uses: ./.github/workflows/issue-state-sync.yml'))
+  assert.ok(source.includes('      scope: organization'))
+  assert.ok(source.includes('      governance-ref: main'))
+  assert.ok(source.includes('    secrets: inherit'))
+})
+
 test('runs trusted rollout selection with absent and present capability markers', { skip: process.platform === 'win32' ? 'The policy workflow executes under hosted Ubuntu bash' : false }, (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-policy-rollout-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))

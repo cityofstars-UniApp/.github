@@ -1,0 +1,22 @@
+name: Issue state sync
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Issue state sync
+    uses: ./.github/workflows/issue-state-sync.yml
+    with:
+      app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
+      governance-ref: main
+      scope: organization
+      organization: cityofstars-UniApp
+      project-number: 1
+      project-title: UniApp Issue Management
+    secrets: inherit

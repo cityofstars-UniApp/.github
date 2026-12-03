@@ -7,6 +7,7 @@
 - [.github/workflows/issue-policy.yml](.github/workflows/issue-policy.yml)：`workflow_call`，PR 策略检查
 - [.github/workflows/issue-lifecycle.yml](.github/workflows/issue-lifecycle.yml)：`workflow_call`，Issue/Project 生命周期
 - [.github/workflows/issue-state-sync.yml](.github/workflows/issue-state-sync.yml)：`workflow_call`，按 Project Status 反向同步 Issue 开关状态
+- [.github/workflows/issue-state-sync-schedule.yml](.github/workflows/issue-state-sync-schedule.yml)：定时/手动触发，organization-wide 扫描
 - [WEBHOOK-SYNC-PLAN.md](WEBHOOK-SYNC-PLAN.md)：未来基于 Project webhook 的实时同步方案
 
 ## 接入新 repo
@@ -29,7 +30,7 @@ Issues + Organization Projects **写**权限（它要 `addProjectV2ItemById` / `
 `secrets: inherit` 会把所有 secret 传进来，但 reusable workflow 仍须在 `on.workflow_call.secrets`
 中声明它才会被解析，所以调用方不用改名，secret 名保持 `DSH_ISSUE_APP_PRIVATE_KEY` 即可。
 
-### 3. 添加三条薄壳 workflow
+### 3. 添加两条薄壳 workflow
 
 `.github/workflows/issue-policy.yml`：
 
@@ -77,25 +78,23 @@ jobs:
     secrets: inherit
 ```
 
-`.github/workflows/issue-state-sync.yml`：
+触发事件类型必须留在调用方：reusable workflow 不能声明 `issues` / `pull_request` /
+`pull_request_review`。并发组（`issue-lifecycle-<number>`，`cancel-in-progress: false`）和
+job 级 `if:` 门在 reusable workflow 里，不需要在调用方重复。
 
-```yaml
-name: Issue state sync
-on:
-  schedule:
-    - cron: '*/15 * * * *'
-  workflow_dispatch:
-permissions:
-  contents: read
-jobs:
-  sync:
-    name: Issue state sync
-    uses: cityofstars-UniApp/governance/.github/workflows/issue-state-sync.yml@main
-    with:
-      app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
-      governance-ref: main
-    secrets: inherit
-```
+### 4. 组织级状态同步
+
+`governance` 仓库本身就是全组织 Issue 状态同步的调度源：
+
+- [.github/workflows/issue-state-sync-schedule.yml](.github/workflows/issue-state-sync-schedule.yml) 直接带 `schedule` 和 `workflow_dispatch`
+- 默认 `scope: organization`
+- 每 15 分钟扫描配置的 Project
+- 更新 Project 内所有仓库的 Issue，不需要业务仓库各自添加同步 workflow
+
+组织级模式要求 Issue 管理 App：
+
+- 安装范围覆盖组织内所有仓库
+- 拥有 Issues write 和 Organization Projects read 权限
 
 Project Status 是 Issue 开关状态的更新源：
 
@@ -103,11 +102,9 @@ Project Status 是 Issue 开关状态的更新源：
 - `No Action`：关闭 Issue，原因为 `not_planned`
 - `In Box`、`Backlog`、`Ready`、`In Progress`、`In Review`：确保 Issue 为 open
 
-GitHub Actions 不支持原生的 `projects_v2_item` 触发器，因此同步由调用方的 `schedule` 或
-`workflow_dispatch` 触发。需要立即同步时手动运行该 workflow；定时同步的延迟取决于 cron 和 Actions 排队。
-触发事件类型必须留在调用方：reusable workflow 不能声明 `issues` / `pull_request` /
-`pull_request_review`。并发组（`issue-lifecycle-<number>`，`cancel-in-progress: false`）和
-job 级 `if:` 门在 reusable workflow 里，不需要在调用方重复。
+如需只同步单个仓库，可以在 reusable workflow 调用中传 `scope: repository` 和 `repository: owner/name`。
+GitHub Actions 不支持原生 `projects_v2_item` 触发器，实时 webhook 方案见
+[WEBHOOK-SYNC-PLAN.md](WEBHOOK-SYNC-PLAN.md)。
 
 `@main` 便于联调；稳定后请改用 tag（如 `@v1`）。
 
@@ -116,7 +113,7 @@ workflow 定义取自 `uses` 的 ref，脚本却从 `governance-ref` 的 ref 检
 只改一个就会得到"新 YAML + 旧脚本"或"旧 YAML 不认识新输入"的错配。`governance-ref` 是必填输入，
 没有默认值，漏传会在 workflow 校验阶段直接失败。
 
-### 4. 新建 Project 时覆盖默认值
+### 5. 新建 Project 时覆盖默认值
 
 治理默认值对齐 UniApp 的 Project #1。若新 repo 的 Project 不同（编号/标题/Status 选项/字段名/时区），
 在 `with:` 里覆盖即可，其余保持默认：
@@ -144,7 +141,7 @@ workflow 定义取自 `uses` 的 ref，脚本却从 `governance-ref` 的 ref 检
 | `lifecycle-actor` | string | `uniapp-issue-management` | 自动改状态的 App 登录名 |
 | `project-time-zone` | string | `Asia/Shanghai` | 日期换算时区 |
 
-### 5. 更新分支保护的 required checks
+### 6. 更新分支保护的 required checks
 
 reusable workflow 的 check 名是 `<调用方 job 名> / <被调用 workflow job 名>`，两条都是
 `Issue policy / Issue policy`、`Issue lifecycle / Issue lifecycle`。required check 是精确字符串匹配，

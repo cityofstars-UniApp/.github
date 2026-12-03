@@ -1,4 +1,4 @@
-name: Issue state sync
+name: Issue state sync reusable
 
 on:
   workflow_call:
@@ -11,8 +11,13 @@ on:
         description: Ref of cityofstars-UniApp/governance to run; must be the same ref as the caller's uses.
         required: true
         type: string
+      scope:
+        description: Sync all Issues in the organization Project or only the target repository.
+        required: false
+        type: string
+        default: organization
       repository:
-        description: Target repository as owner/name; blank uses the caller repository.
+        description: Target repository as owner/name; used only for repository scope.
         required: false
         type: string
         default: ''
@@ -48,10 +53,11 @@ jobs:
   sync:
     name: Issue state sync
     concurrency:
-      group: issue-state-sync-${{ inputs.repository || github.repository }}
+      group: issue-state-sync-${{ inputs.organization }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     env:
+      POLICY_SCOPE: ${{ inputs.scope }}
       POLICY_ORGANIZATION: ${{ inputs.organization }}
       POLICY_REPOSITORY: ${{ inputs.repository }}
       POLICY_PROJECT_NUMBER: ${{ inputs.project-number }}
@@ -73,8 +79,19 @@ jobs:
           ref: ${{ inputs.governance-ref }}
           path: .governance
           persist-credentials: false
-      - name: Create Issue and Project token
-        id: app-token
+      - name: Create organization token
+        id: organization-token
+        if: ${{ inputs.scope == 'organization' }}
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.DSH_ISSUE_APP_PRIVATE_KEY }}
+          owner: ${{ inputs.organization }}
+          permission-issues: write
+          permission-organization-projects: read
+      - name: Create repository token
+        id: repository-token
+        if: ${{ inputs.scope == 'repository' }}
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
         with:
           client-id: ${{ inputs.app-client-id }}
@@ -83,7 +100,13 @@ jobs:
           repositories: ${{ steps.target.outputs.name }}
           permission-issues: write
           permission-organization-projects: read
-      - name: Synchronize Issue states from Project Status
+      - name: Synchronize organization Issue states
+        if: ${{ inputs.scope == 'organization' }}
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.organization-token.outputs.token }}
+        run: node .governance/.github/issue-management/policy.mjs sync-issue-states
+      - name: Synchronize repository Issue states
+        if: ${{ inputs.scope == 'repository' }}
+        env:
+          GH_TOKEN: ${{ steps.repository-token.outputs.token }}
         run: node .governance/.github/issue-management/policy.mjs sync-issue-states

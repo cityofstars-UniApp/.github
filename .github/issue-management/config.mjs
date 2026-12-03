@@ -56,6 +56,7 @@ const target = parseRepository(setting('POLICY_REPOSITORY') ?? setting('GITHUB_R
 
 const config = {
   ...defaults,
+  scope: setting('POLICY_SCOPE') ?? defaults.scope,
   organization: setting('POLICY_ORGANIZATION') ?? defaults.organization,
   repository: target?.name ?? defaults.repository,
   projectNumber:
@@ -69,6 +70,9 @@ const config = {
   statuses: parseStatuses(setting('POLICY_STATUSES')) ?? defaults.statuses,
 }
 
+if (!['organization', 'repository'].includes(config.scope)) {
+  throw new Error(`POLICY_SCOPE 必须是 organization 或 repository：${config.scope}`)
+}
 if (target?.owner) config.repositoryOwner = target.owner
 
 export default config

@@ -53,9 +53,9 @@ Project mutations for one Issue or PR are serialized by the `issue-lifecycle-<nu
 <a id="issue-state-sync"></a>
 ## Issue state sync
 
-[Issue state sync](../workflows/issue-state-sync.yml) treats Project Status as the source of truth for whether an Issue is open or closed. `Done` closes the Issue as `completed`; `No Action` closes it as `not_planned`; every other configured Status reopens it when necessary.
+[Issue state sync](../workflows/issue-state-sync.yml) and its [organization scheduler](../workflows/issue-state-sync-schedule.yml) treat Project Status as the source of truth for whether an Issue is open or closed. `Done` closes the Issue as `completed`; `No Action` closes it as `not_planned`; every other configured Status reopens it when necessary.
 
-GitHub Actions does not expose `projects_v2_item` as a native workflow trigger. Callers therefore run this reusable workflow on `schedule`, `workflow_dispatch`, or another supported trigger. The sync reads every item in the configured Project, filters to the target repository's Issues, skips matching states, and patches only mismatches. Unknown or cleared Status values are ignored. Issue events emitted by the lifecycle App after a board-driven state change do not rewrite Project Status, so reopening to `In Progress` or `Backlog` is not forced back to `In Box`.
+The scheduler runs this governance repository every 15 minutes with `scope: organization`, so it synchronizes Issues across repositories in the configured Project. Repository scope remains available for callers that pass `scope: repository`. The sync reads every Project item, skips matching states, and patches only mismatches; unknown or cleared Status values are ignored. Issue events emitted by the lifecycle App after a board-driven state change do not rewrite Project Status, so reopening to `In Progress` or `Backlog` is not forced back to `In Box`. GitHub Actions still does not expose `projects_v2_item` as a native workflow trigger, so real-time updates require the external webhook plan.
 
 -----
 
@@ -67,6 +67,7 @@ GitHub Actions does not expose `projects_v2_item` as a native workflow trigger. 
 | Environment | Input | Default |
 | --- | --- | --- |
 | `POLICY_REPOSITORY` | `repository` | the caller's `GITHUB_REPOSITORY` |
+| `POLICY_SCOPE` | `scope` | `repository`; the scheduled governance workflow defaults to `organization` |
 | `POLICY_ORGANIZATION` | `organization` | `cityofstars-UniApp` |
 | `POLICY_PROJECT_NUMBER` | `project-number` | `1` |
 | `POLICY_PROJECT_TITLE` | `project-title` | `UniApp Issue Management` |
