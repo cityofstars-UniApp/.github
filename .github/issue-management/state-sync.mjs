@@ -1,0 +1,82 @@
+/** Project-to-Issue state synchronization; Project Status is the source of truth. */
+
+import process from 'node:process'
+
+import config from './config.mjs'
+import { graphql, repositoryOwner, updateIssueState } from './github.mjs'
+import { issueStateForProjectStatus } from './rules.mjs'
+
+const PROJECT_ITEMS_QUERY = `
+  query($organization: String!, $project: Int!, $cursor: String) {
+    organization(login: $organization) {
+      projectV2(number: $project) {
+        title
+        items(first: 100, after: $cursor) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            fieldValueByName(name: "Status") {
+              ... on ProjectV2ItemFieldSingleSelectValue { name }
+            }
+            content {
+              __typename
+              ... on Issue {
+                number
+                state
+                stateReason
+                repository { nameWithOwner }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`
+
+const repositoryName = `${repositoryOwner}/${config.repository}`.toLowerCase()
+
+/**
+ * Synchronize every Issue in the configured Project to the state implied by its Status.
+ * @returns {Promise<{scanned: number, updated: number}>} Synchronization counts.
+ */
+export async function runIssueStateSync() {
+  let cursor = null
+  let scanned = 0
+  let updated = 0
+
+  do {
+    const data = await graphql(PROJECT_ITEMS_QUERY, {
+      organization: config.organization,
+      project: config.projectNumber,
+      cursor,
+    })
+    const project = data.organization?.projectV2
+    if (!project || project.title !== config.projectTitle) {
+      throw new Error('目标 Project 不存在或标题不匹配')
+    }
+
+    for (const item of project.items.nodes) {
+      const content = item.content
+      if (content?.__typename !== 'Issue') continue
+      if (content.repository?.nameWithOwner?.toLowerCase() !== repositoryName) continue
+
+      const desired = issueStateForProjectStatus(item.fieldValueByName?.name ?? null)
+      if (!desired) continue
+      scanned += 1
+
+      const currentState = content.state?.toLowerCase()
+      const currentReason = content.stateReason?.toLowerCase() ?? null
+      const stateMatches = currentState === desired.state
+      const reasonMatches = desired.state === 'open' || currentReason === desired.stateReason
+      if (stateMatches && reasonMatches) continue
+
+      await updateIssueState(content.number, desired)
+      updated += 1
+    }
+
+    cursor = project.items.pageInfo.hasNextPage ? project.items.pageInfo.endCursor : null
+  } while (cursor)
+
+  process.stdout.write(`Issue state sync：检查 ${scanned} 个 Issue，更新 ${updated} 个。\n`)
+  return { scanned, updated }
+}

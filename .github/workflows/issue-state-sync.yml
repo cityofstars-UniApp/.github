@@ -1,0 +1,89 @@
+name: Issue state sync
+
+on:
+  workflow_call:
+    inputs:
+      app-client-id:
+        description: Issue management App client ID; pass vars.DSH_ISSUE_APP_CLIENT_ID from the caller.
+        required: true
+        type: string
+      governance-ref:
+        description: Ref of cityofstars-UniApp/governance to run; must be the same ref as the caller's uses.
+        required: true
+        type: string
+      repository:
+        description: Target repository as owner/name; blank uses the caller repository.
+        required: false
+        type: string
+        default: ''
+      organization:
+        description: Organization that owns the Project.
+        required: false
+        type: string
+        default: cityofstars-UniApp
+      project-number:
+        description: ProjectV2 number.
+        required: false
+        type: number
+        default: 1
+      project-title:
+        description: Expected ProjectV2 title; a mismatch fails the run.
+        required: false
+        type: string
+        default: UniApp Issue Management
+      statuses:
+        description: Comma-separated Status option names, in workflow order.
+        required: false
+        type: string
+        default: In Box, Backlog, Ready, In Progress, In Review, Done, No Action
+    secrets:
+      DSH_ISSUE_APP_PRIVATE_KEY:
+        description: Private key of the Issue management App.
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Issue state sync
+    concurrency:
+      group: issue-state-sync-${{ inputs.repository || github.repository }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    env:
+      POLICY_ORGANIZATION: ${{ inputs.organization }}
+      POLICY_REPOSITORY: ${{ inputs.repository }}
+      POLICY_PROJECT_NUMBER: ${{ inputs.project-number }}
+      POLICY_PROJECT_TITLE: ${{ inputs.project-title }}
+      POLICY_STATUSES: ${{ inputs.statuses }}
+    steps:
+      - name: Resolve target repository
+        id: target
+        env:
+          TARGET_REPOSITORY: ${{ inputs.repository }}
+        run: |
+          full="${TARGET_REPOSITORY:-${GITHUB_REPOSITORY}}"
+          echo "owner=${full%%/*}" >> "${GITHUB_OUTPUT}"
+          echo "name=${full##*/}" >> "${GITHUB_OUTPUT}"
+      - name: Check out governance policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: cityofstars-UniApp/governance
+          ref: ${{ inputs.governance-ref }}
+          path: .governance
+          persist-credentials: false
+      - name: Create Issue and Project token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.DSH_ISSUE_APP_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.name }}
+          permission-issues: write
+          permission-organization-projects: read
+      - name: Synchronize Issue states from Project Status
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: node .governance/.github/issue-management/policy.mjs sync-issue-states

@@ -2,13 +2,14 @@
 
 本文单独说明 Issue 侧和 Project 看板的生命周期管理，对应 workflow：
 
-- [`.github/workflows/issue-lifecycle.yml`](.github/workflows/issue-lifecycle.yml)
-- 脚本入口：`.github/issue-management/policy.mjs lifecycle`
-- 主要实现：`.github/issue-management/lifecycle.mjs`、`rules.mjs`、`github.mjs`
+- [`.github/workflows/issue-lifecycle.yml`](.github/workflows/issue-lifecycle.yml)：Issue/PR 事件驱动的看板维护
+- [`.github/workflows/issue-state-sync.yml`](.github/workflows/issue-state-sync.yml)：按 Project Status 反向同步 Issue 开关状态
+- 脚本入口：`.github/issue-management/policy.mjs lifecycle|sync-issue-states`
+- 主要实现：`.github/issue-management/lifecycle.mjs`、`state-sync.mjs`、`rules.mjs`、`github.mjs`
 
 ## 1. 作用
 
-`Issue lifecycle` 负责把 Issue、PR 和 ProjectV2 看板状态同步起来。
+`Issue lifecycle` 负责 Issue/PR 事件驱动的看板维护；`Issue state sync` 以 Project Status 为更新源，把看板状态同步回 Issue 的 open/closed 状态。
 
 主要功能：
 
@@ -19,6 +20,7 @@
 - PR 第一次打开时初始化 Issue 的 Start Date
 - 修复 Issue 上的 PR 专用标签
 - 维护 Issue 审计评论
+- 定时或手动按 Project Status 同步 Issue 开关状态
 
 workflow job 名称为 `Issue lifecycle`，通过 reusable workflow 调用后，required check 名称为：
 
@@ -143,6 +145,18 @@ Done
 No Action
 ```
 
+### 状态含义
+
+| Status | 含义 | 默认由谁设置 |
+| --- | --- | --- |
+| `In Box` | 新 Issue 刚进入，尚未分类或判断是否处理 | Issue 打开、重开或首次加入 Project 时自动设置 |
+| `Backlog` | 已接受，但暂时不排期 | 人工调整 |
+| `Ready` | 需求已明确、具备开始条件，等待执行 | 人工调整 |
+| `In Progress` | 正在实现 | PR 打开、重开或正文修改时自动推进 |
+| `In Review` | 代码已提交，正在 review | PR 请求 review 时自动推进 |
+| `Done` | 已完成 | Issue 以 `completed` 关闭时自动设置 |
+| `No Action` | 决定不处理 | Issue 以 `not_planned` 关闭时自动设置 |
+
 | Issue 事件 | 行为 |
 | --- | --- |
 | `opened` | Status 设为 `In Box`，确保 Issue 在 Project 中，然后审计 |
@@ -151,9 +165,36 @@ No Action
 | `reopened` | Status 设为 `In Box`，确保 Project membership，然后审计 |
 | 其他已订阅事件 | 不主动修改 Status，但确保 Project membership 并重新审计 |
 
-如果 Issue 不在 Project 中，会先加入 Project 再更新字段。
+如果 Issue 不在 Project 中，会先加入 Project，并把新 item 的 Status 初始化为 `In Box`。已经存在的 Project item 不会被 `ensureProjectItem` 重置为 `In Box`。
 
-## 7. PR / Review 事件与看板行为
+## 7. 看板到 Issue 状态同步
+
+`Issue state sync` 以 Project Status 为源，反向同步 Issue 的 open/closed 状态：
+
+| Project Status | Issue 状态 |
+| --- | --- |
+| `Done` | `closed`，关闭原因 `completed` |
+| `No Action` | `closed`，关闭原因 `not_planned` |
+| `In Box` | `open` |
+| `Backlog` | `open` |
+| `Ready` | `open` |
+| `In Progress` | `open` |
+| `In Review` | `open` |
+
+同步逻辑：
+
+- 查询配置 Project 中的全部 item。
+- 只处理目标仓库中的 Issue；PR 和其他仓库的 item 跳过。
+- 状态与 Issue 开关状态一致时不发请求。
+- 状态不一致时通过 REST API 更新 Issue。
+- 未知或已清空的 Status 不参与同步。
+- 同步更新 Issue 后产生的 `issues` 事件如果由 lifecycle App 发起，不会再反向改写 Project Status，避免 reopened 被强制改成 `In Box`。
+
+GitHub Actions 不支持原生的 `projects_v2_item` 触发器，因此 `issue-state-sync.yml` 需要由调用方通过
+`schedule` 或 `workflow_dispatch` 触发。需要实时性更高时，可接入组织级 Project webhook 和外部接收器，
+再由接收器触发同步。
+
+## 8. PR / Review 事件与看板行为
 
 状态流转只作用于 PR 正文中的关闭型引用 Issue，例如：
 
@@ -180,7 +221,7 @@ Resolves #123
 
 `changes_requested` 有一个受控例外：只有当前 `In Review` 状态是配置的 lifecycle actor 设置的，才允许退回 `In Progress`。
 
-## 8. Start Date
+## 9. Start Date
 
 PR `opened` 时，会处理正文中引用的所有同仓库 Issue，包括信息型引用和关闭型引用：
 
@@ -189,9 +230,10 @@ PR `opened` 时，会处理正文中引用的所有同仓库 Issue，包括信�
 - 日期按 `project-time-zone` 换算，默认 `Asia/Shanghai`。
 - 已有 `Start Date` 不会被覆盖。
 
-## 9. Issue 审计
+## 10. Issue 审计
 
 Issue 事件和发生状态推进的 PR 事件都会触发 Issue 审计。
+
 
 自动修复：
 
@@ -220,7 +262,7 @@ Issue 事件和发生状态推进的 PR 事件都会触发 Issue 审计。
 - 有错误时创建或更新评论
 - 没有错误时删除已有审计评论
 
-## 10. Project 配置要求
+## 11. Project 配置要求
 
 目标 ProjectV2 必须满足：
 
@@ -232,14 +274,14 @@ Issue 事件和发生状态推进的 PR 事件都会触发 Issue 审计。
 
 字段或 Project 不匹配时 workflow 会失败，而不是跳过写操作。
 
-## 11. 本流程使用的 Action
+## 12. 本流程使用的 Action
 
 | Action | 作用 |
 | --- | --- |
 | `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` | 检出 governance 策略脚本 |
 | `actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1` | 创建可写 Issue/Project 的 App token |
 
-## 12. 测试
+## 13. 测试
 
 本仓库的 [`test.yml`](.github/workflows/test.yml) 会在 `push` 和 `pull_request` 时运行：
 
@@ -247,4 +289,4 @@ Issue 事件和发生状态推进的 PR 事件都会触发 Issue 审计。
 node --test .github/issue-management/policy.test.mjs
 ```
 
-Issue 看板相关测试覆盖生命周期事件分发、状态推进、Start Date、Issue 审计、Project 访问和 workflow 声明。
+Issue 看板相关测试覆盖生命周期事件分发、状态推进、Start Date、Issue 审计、Project 访问、Project Status 到 Issue 状态的映射、反向同步和 workflow 声明。

@@ -123,6 +123,17 @@ export function nextResolvingIssueStatus(currentStatus, command, currentStatusAc
 }
 
 /**
+ * Translate a Project Status into the Issue open/closed state it owns.
+ * @param {string|null} status Current Project Status.
+ * @returns {{state: 'open'|'closed', stateReason: 'completed'|'not_planned'|null}|null} Desired Issue state.
+ */
+export function issueStateForProjectStatus(status) {
+  if (status === STATUS.done) return { state: 'closed', stateReason: 'completed' }
+  if (status === STATUS.noAction) return { state: 'closed', stateReason: 'not_planned' }
+  if (config.statuses.includes(status)) return { state: 'open', stateReason: null }
+  return null
+}
+/**
  * Convert a GitHub timestamp to a Project date in one configured time zone.
  * @param {string} timestamp ISO timestamp.
  * @param {string} timeZone IANA time-zone name.

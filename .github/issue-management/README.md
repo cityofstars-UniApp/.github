@@ -6,12 +6,13 @@ description: "Issue policy enforcement, Project access, and lifecycle events sha
 
 ## Summary
 
-Contributors can link Issues as context without coupling pull-request validation to Project availability. Resolving references additionally enforce Project Priority. The required `Issue policy` job and the separate lifecycle workflow run trusted code from this repository through `workflow_call`. [config.mjs](config.mjs) resolves every repository, Project, and field name from workflow inputs, so one copy serves every calling repository.
+Contributors can link Issues as context without coupling pull-request validation to Project availability. Resolving references additionally enforce Project Priority. The required `Issue policy` job, lifecycle workflow, and Project-to-Issue state sync run trusted code from this repository through `workflow_call`. Project Status is authoritative for Issue open/closed state. [config.mjs](config.mjs) resolves every repository, Project, and field name from workflow inputs, so one copy serves every calling repository.
 
 ## Table of Contents
 
 - [Pull-request policy](#pull-request-policy)
 - [Lifecycle events](#lifecycle-events)
+- [Issue state sync](#issue-state-sync)
 - [Configuration and inputs](#configuration-and-inputs)
 - [Module ownership](#module-ownership)
 - [Verification](#verification)
@@ -43,9 +44,18 @@ REST reads use the repository `GITHUB_TOKEN`, which carries the caller workflow'
 
 Approval-only and comment-only reviews do not allocate a lifecycle runner. PR pushes and label changes, and Issue assignment changes, do not trigger lifecycle work. Event subscriptions live in the calling workflow; the reusable workflow only gates those events with its job condition.
 
-PR opening initializes an empty Project `Start Date` for every referenced Issue, including informational references, using the PR creation date in the configured time zone. This lifecycle operation can add Project membership and needs Project write access; the informational-reference read exemption applies only to PR validation. Existing Start Date values are preserved.
+PR opening initializes an empty Project `Start Date` for every referenced Issue, including informational references, using the PR creation date in the configured time zone. This lifecycle operation can add Project membership and needs Project write access; the informational-reference read exemption applies only to PR validation. Existing Start Date values are preserved. A newly added Project item is initialized to `In Box`; an existing item keeps its current Status.
 
 Project mutations for one Issue or PR are serialized by the `issue-lifecycle-<number>` concurrency group that the reusable workflow declares on its job, with `cancel-in-progress: false`.
+
+-----
+
+<a id="issue-state-sync"></a>
+## Issue state sync
+
+[Issue state sync](../workflows/issue-state-sync.yml) treats Project Status as the source of truth for whether an Issue is open or closed. `Done` closes the Issue as `completed`; `No Action` closes it as `not_planned`; every other configured Status reopens it when necessary.
+
+GitHub Actions does not expose `projects_v2_item` as a native workflow trigger. Callers therefore run this reusable workflow on `schedule`, `workflow_dispatch`, or another supported trigger. The sync reads every item in the configured Project, filters to the target repository's Issues, skips matching states, and patches only mismatches. Unknown or cleared Status values are ignored. Issue events emitted by the lifecycle App after a board-driven state change do not rewrite Project Status, so reopening to `In Progress` or `Backlog` is not forced back to `In Box`.
 
 -----
 
@@ -84,7 +94,7 @@ Maintainers reuse the owning module directly; [policy.mjs](policy.mjs) only read
 
 [config.mjs](config.mjs) resolves configuration from [config.json](config.json) and environment overrides. [rules.mjs](rules.mjs) owns pure validation, reference parsing, status decisions, and date conversion. [github.mjs](github.mjs) owns credential selection, REST/GraphQL transport, Issue/Project reads, and Project membership and field writes.
 
-[pull-request.mjs](pull-request.mjs) assembles read-only PR snapshots and runs policy preflight and validation, including their workflow outputs. [lifecycle.mjs](lifecycle.mjs) reuses the PR reference reader and shared rules to coordinate Project mutations, Issue label repairs, and audit comments. Snapshot readers do not mutate GitHub; the shared transport also supports writes, so importing it does not restrict a caller's permissions.
+[pull-request.mjs](pull-request.mjs) assembles read-only PR snapshots and runs policy preflight and validation, including their workflow outputs. [lifecycle.mjs](lifecycle.mjs) reuses the PR reference reader and shared rules to coordinate Project mutations, Issue label repairs, and audit comments. [state-sync.mjs](state-sync.mjs) reads Project items and applies Status-derived Issue state changes. Snapshot readers do not mutate GitHub; the shared transport also supports writes, so importing it does not restrict a caller's permissions.
 
 </details>
 
@@ -99,7 +109,7 @@ The focused, keyless policy suite runs from this repository root:
 node --test .github/issue-management/policy.test.mjs
 ```
 
-The suite covers validation, transport, snapshots, lifecycle dispatch, and both reusable workflows. Editorial assertions about `ISSUE_TEMPLATE`, the PR template, and the `dsh-pr-description` skill describe the calling repository and skip when those paths are absent; the bash rollout simulation skips on Windows. Local tests do not establish live GitHub delivery, App installation access, or actual runner cost; maintainers verify those in Actions.
+The suite covers validation, transport, snapshots, lifecycle dispatch, Project-to-Issue state sync, and all three reusable workflows. Editorial assertions about `ISSUE_TEMPLATE`, the PR template, and the `dsh-pr-description` skill describe the calling repository and skip when those paths are absent; the bash rollout simulation skips on Windows. Local tests do not establish live GitHub delivery, App installation access, or actual runner cost; maintainers verify those in Actions.
 
 -----
 
@@ -108,8 +118,8 @@ The suite covers validation, transport, snapshots, lifecycle dispatch, and both 
 
 ### Check names
 
-A job called through a reusable workflow reports the status check `<calling job name> / <called job name>`. Both workflows keep their original job names, so a caller must require `Issue policy / Issue policy` and `Issue lifecycle / Issue lifecycle`. Required-check contexts match by exact string, so update branch protection before merging a migration; otherwise the pull request waits forever on a context that never reports.
+A job called through a reusable workflow reports the status check `<calling job name> / <called job name>`. The two required workflows keep their original job names, so a caller must require `Issue policy / Issue policy` and `Issue lifecycle / Issue lifecycle`. Required-check contexts match by exact string, so update branch protection before merging a migration; otherwise the pull request waits forever on a context that never reports.
 
 ### Event types
 
-Reusable workflows cannot declare `issues`, `pull_request`, or `pull_request_review` triggers. Every caller keeps the exact subscription list it had before the migration; the reusable workflow only carries the job condition that decides whether a lifecycle runner is worth allocating.
+Reusable workflows cannot declare `issues`, `pull_request`, or `pull_request_review` triggers. Every caller keeps the exact subscription list it had before the migration; the reusable workflow only carries the job condition that decides whether a lifecycle runner is worth allocating. The state sync workflow is triggered by the caller through `schedule`, `workflow_dispatch`, or another supported trigger because Actions has no native `projects_v2_item` event.

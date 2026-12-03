@@ -1,20 +1,22 @@
 # governance
 
-`cityofstars-UniApp` 各仓库共用的 Issue 治理逻辑：PR 元数据策略检查 + Issue/Project 生命周期同步。
+`cityofstars-UniApp` 各仓库共用的 Issue 治理逻辑：PR 元数据策略检查 + Issue/Project 生命周期同步，并以 Project Status 为源同步 Issue 的 open/closed 状态。
 代码以 reusable workflow 形式提供，调用方只保留触发器和薄壳，规则只有这一份。
 
 - [.github/issue-management/](.github/issue-management/README.md)：策略脚本、规则、测试、默认配置
 - [.github/workflows/issue-policy.yml](.github/workflows/issue-policy.yml)：`workflow_call`，PR 策略检查
 - [.github/workflows/issue-lifecycle.yml](.github/workflows/issue-lifecycle.yml)：`workflow_call`，Issue/Project 生命周期
+- [.github/workflows/issue-state-sync.yml](.github/workflows/issue-state-sync.yml)：`workflow_call`，按 Project Status 反向同步 Issue 开关状态
 
 ## 接入新 repo
 
 ### 1. 把 Issue 治理 App 的安装范围改成 All repositories
 
 App（登录名默认 `uniapp-issue-management`）必须在 Settings → GitHub Apps → 该 App → Install App 中
-对本组织选择 **All repositories**，否则新 repo 拿不到 token，`Issue lifecycle` 会在创建 token 时失败。
+对本组织选择 **All repositories**，否则新 repo 拿不到 token，`Issue lifecycle` 和 `Issue state sync` 会在创建 token 时失败。
 `issue-policy` 只需 Issues + Organization Projects **读**权限；`issue-lifecycle` 需要
-Issues + Organization Projects **写**权限（它要 `addProjectV2ItemById` / `updateProjectV2ItemFieldValue`）。
+Issues + Organization Projects **写**权限（它要 `addProjectV2ItemById` / `updateProjectV2ItemFieldValue`）；
+`issue-state-sync` 需要 Issues **写**权限和 Organization Projects **读**权限。
 
 ### 2. 在新 repo 配置 vars 与 secret
 
@@ -26,7 +28,7 @@ Issues + Organization Projects **写**权限（它要 `addProjectV2ItemById` / `
 `secrets: inherit` 会把所有 secret 传进来，但 reusable workflow 仍须在 `on.workflow_call.secrets`
 中声明它才会被解析，所以调用方不用改名，secret 名保持 `DSH_ISSUE_APP_PRIVATE_KEY` 即可。
 
-### 3. 添加两条薄壳 workflow
+### 3. 添加三条薄壳 workflow
 
 `.github/workflows/issue-policy.yml`：
 
@@ -74,6 +76,34 @@ jobs:
     secrets: inherit
 ```
 
+`.github/workflows/issue-state-sync.yml`：
+
+```yaml
+name: Issue state sync
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sync:
+    name: Issue state sync
+    uses: cityofstars-UniApp/governance/.github/workflows/issue-state-sync.yml@main
+    with:
+      app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
+      governance-ref: main
+    secrets: inherit
+```
+
+Project Status 是 Issue 开关状态的更新源：
+
+- `Done`：关闭 Issue，原因为 `completed`
+- `No Action`：关闭 Issue，原因为 `not_planned`
+- `In Box`、`Backlog`、`Ready`、`In Progress`、`In Review`：确保 Issue 为 open
+
+GitHub Actions 不支持原生的 `projects_v2_item` 触发器，因此同步由调用方的 `schedule` 或
+`workflow_dispatch` 触发。需要立即同步时手动运行该 workflow；定时同步的延迟取决于 cron 和 Actions 排队。
 触发事件类型必须留在调用方：reusable workflow 不能声明 `issues` / `pull_request` /
 `pull_request_review`。并发组（`issue-lifecycle-<number>`，`cancel-in-progress: false`）和
 job 级 `if:` 门在 reusable workflow 里，不需要在调用方重复。

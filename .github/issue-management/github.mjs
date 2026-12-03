@@ -9,6 +9,10 @@ const API_VERSION = '2026-03-10'
 /** Repository owner for REST paths and repository(): falls back to the Project organization when unset. */
 export const repositoryOwner = config.repositoryOwner ?? config.organization
 
+const statusKey = (status) => status.toLowerCase().replaceAll(' ', '')
+const INITIAL_ISSUE_STATUS = config.statuses.find((status) => statusKey(status) === 'inbox')
+if (!INITIAL_ISSUE_STATUS) throw new Error('config.statuses 缺少 In Box 状态')
+
 function token() {
   const value = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
   if (!value) throw new Error('GH_TOKEN 或 GITHUB_TOKEN 未设置')
@@ -215,9 +219,14 @@ export async function projectContext(number, includeStatusActor = false, include
  * Read Project membership and add the Issue when absent.
  * @param {number} number Same-repository Issue number.
  * @param {boolean} includeStartDate Include and validate the Project Start Date field.
+ * @param {string} initialStatus Status for a newly added item.
  * @returns {Promise<object>} Project context with an existing or newly added item.
  */
-export async function ensureProjectItem(number, includeStartDate = false) {
+export async function ensureProjectItem(
+  number,
+  includeStartDate = false,
+  initialStatus = INITIAL_ISSUE_STATUS,
+) {
   const context = await projectContext(number, false, includeStartDate)
   if (context.item) return context
   const data = await graphql(
@@ -228,7 +237,7 @@ export async function ensureProjectItem(number, includeStartDate = false) {
     }`,
     { projectId: context.project.id, contentId: context.issue.id },
   )
-  return {
+  const itemContext = {
     ...context,
     item: {
       id: data.addProjectV2ItemById.item.id,
@@ -237,6 +246,8 @@ export async function ensureProjectItem(number, includeStartDate = false) {
       startDateValue: null,
     },
   }
+  await updateStatus(itemContext, initialStatus)
+  return itemContext
 }
 
 /**
@@ -292,6 +303,7 @@ export async function updateStatus(context, status) {
       optionId: option.id,
     },
   )
+  context.item.fieldValueByName = { name: status, optionId: option.id }
 }
 
 /**
@@ -301,5 +313,23 @@ export async function updateStatus(context, status) {
  * @returns {Promise<void>} Resolves after membership and Status updates.
  */
 export async function setStatus(number, status) {
-  await updateStatus(await ensureProjectItem(number), status)
+  await updateStatus(await ensureProjectItem(number, false, status), status)
+}
+
+/**
+ * Update an Issue's open/closed state from the Project Status source of truth.
+ * @param {number} number Same-repository Issue number.
+ * @param {{state: 'open'|'closed', stateReason: 'completed'|'not_planned'|null}} desired Desired Issue state.
+ * @returns {Promise<object>} Updated Issue payload.
+ */
+export async function updateIssueState(number, desired) {
+  const body =
+    desired.state === 'closed'
+      ? { state: 'closed', state_reason: desired.stateReason }
+      : { state: 'open' }
+  return api(`/repos/${repositoryOwner}/${config.repository}/issues/${number}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json' },
+  })
 }

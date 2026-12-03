@@ -14,7 +14,14 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import config from './config.mjs'
-import { api, graphql, initializeIssueStartDate, issueSnapshot, repositoryOwner } from './github.mjs'
+import {
+  api,
+  ensureProjectItem,
+  graphql,
+  initializeIssueStartDate,
+  issueSnapshot,
+  repositoryOwner,
+} from './github.mjs'
 import { auditIssue, initializePullRequestStartDates, repairIssueLabels, runLifecycle } from './lifecycle.mjs'
 import {
   lifecyclePullRequestSnapshot,
@@ -23,6 +30,7 @@ import {
   runPullRequestPreflight,
 } from './pull-request.mjs'
 import {
+  issueStateForProjectStatus,
   nextResolvingIssueStatus,
   parseReferences,
   projectDate,
@@ -32,6 +40,7 @@ import {
   validateIssue,
   validatePullRequest,
 } from './rules.mjs'
+import { runIssueStateSync } from './state-sync.mjs'
 
 // Issue/PR templates and agent skills belong to each calling repository, not to this repository.
 const missingCallerLayout = 'the calling repository editorial layout is not present'
@@ -54,6 +63,7 @@ const readWorkflow = (file) =>
 
 const projectGraphqlData = ({
   projectItem = true,
+  status = 'In Box',
   priority = null,
   priorityField = true,
   priorityType = 'SINGLE_SELECT',
@@ -74,7 +84,10 @@ const projectGraphqlData = ({
             name: 'Status',
             dataType: 'SINGLE_SELECT',
             isIssueField: false,
-            options: [],
+            options: config.statuses.map((name) => ({
+              id: `${name.toLowerCase().replaceAll(' ', '')}-option-id`,
+              name,
+            })),
           },
           ...(priorityField
             ? [
@@ -110,7 +123,13 @@ const projectGraphqlData = ({
               {
                 id: 'item-id',
                 project: { id: 'project-id' },
-                fieldValueByName: { name: 'In Box', optionId: 'inbox-option-id' },
+                fieldValueByName:
+                  status === null
+                    ? null
+                    : {
+                        name: status,
+                        optionId: `${status.toLowerCase().replaceAll(' ', '')}-option-id`,
+                      },
                 priorityValue:
                   priority === null ? null : { name: priority, optionId: `${priority}-option-id` },
                 startDateValue: startDate === null ? null : { date: startDate },
@@ -434,6 +453,47 @@ test('removes reserved labels from Issues before validation', async (t) => {
   ])
 })
 
+test('does not let App-authored sync events overwrite Project Status', async (t) => {
+  const previousToken = process.env.GH_TOKEN
+  process.env.GH_TOKEN = 'test-token'
+  t.after(() => {
+    if (previousToken === undefined) delete process.env.GH_TOKEN
+    else process.env.GH_TOKEN = previousToken
+  })
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    const request = options.body ? JSON.parse(options.body) : null
+    requests.push({ url, request })
+    if (url.endsWith('/issues/42')) {
+      return Response.json({
+        node_id: 'issue-id',
+        labels: [],
+        type: { name: 'Task' },
+        state: 'open',
+        state_reason: null,
+      })
+    }
+    if (url.endsWith('/graphql')) {
+      return Response.json({ data: projectGraphqlData({ status: 'In Progress' }) })
+    }
+    if (url.endsWith('/issues/42/comments?per_page=100')) return Response.json([])
+    return Response.json({ message: 'unexpected request' }, { status: 500 })
+  })
+
+  await runLifecycle('issues', {
+    action: 'reopened',
+    sender: { login: `${config.lifecycleActor.replace(/\[bot\]$/, '')}[bot]` },
+    issue: { number: 42, state_reason: null },
+  })
+
+  assert.equal(
+    requests.filter(({ request }) =>
+      request?.query.includes('updateProjectV2ItemFieldValue'),
+    ).length,
+    0,
+  )
+})
+
 test('deletes a stale audit comment after repairing its only violation', async (t) => {
   const previousToken = process.env.GH_TOKEN
   process.env.GH_TOKEN = 'test-token'
@@ -590,6 +650,40 @@ test('reads Priority and Status from Project custom fields', async (t) => {
   ])
 })
 
+test('initializes a newly added Project item to In Box', async (t) => {
+  const requests = mockGraphql(t, (request) => {
+    if (request.query.includes('query(')) return projectGraphqlData({ projectItem: false })
+    if (request.query.includes('addProjectV2ItemById')) {
+      return { addProjectV2ItemById: { item: { id: 'new-item-id' } } }
+    }
+    return { updateProjectV2ItemFieldValue: { projectV2Item: { id: 'new-item-id' } } }
+  })
+
+  const context = await ensureProjectItem(42)
+
+  assert.equal(requests.length, 3)
+  assert.deepEqual(requests[1].variables, { projectId: 'project-id', contentId: 'issue-id' })
+  assert.deepEqual(requests[2].variables, {
+    projectId: 'project-id',
+    itemId: 'new-item-id',
+    fieldId: 'status-field-id',
+    optionId: 'inbox-option-id',
+  })
+  assert.deepEqual(context.item.fieldValueByName, {
+    name: 'In Box',
+    optionId: 'inbox-option-id',
+  })
+})
+
+test('preserves an existing Project Status when ensuring membership', async (t) => {
+  const requests = mockGraphql(t, () => projectGraphqlData({ status: 'Backlog' }))
+
+  const context = await ensureProjectItem(42)
+
+  assert.equal(requests.length, 1)
+  assert.equal(context.item.fieldValueByName.name, 'Backlog')
+})
+
 test('writes an empty Project Start Date with the configured field', async (t) => {
   const requests = mockGraphql(t, (request) => {
     if (request.query.includes('query(')) return projectGraphqlData()
@@ -622,7 +716,7 @@ test('preserves an existing Project Start Date', async (t) => {
   assert.equal(requests.length, 1)
 })
 
-test('adds a referenced Issue to the Project before setting Start Date', async (t) => {
+test('initializes a referenced Issue In Box before setting Start Date', async (t) => {
   const requests = mockGraphql(t, (request) => {
     if (request.query.includes('query(')) return projectGraphqlData({ projectItem: false })
     if (request.query.includes('addProjectV2ItemById')) {
@@ -633,9 +727,15 @@ test('adds a referenced Issue to the Project before setting Start Date', async (
 
   await initializeIssueStartDate(42, '2026-08-28')
 
-  assert.equal(requests.length, 3)
+  assert.equal(requests.length, 4)
   assert.deepEqual(requests[1].variables, { projectId: 'project-id', contentId: 'issue-id' })
   assert.deepEqual(requests[2].variables, {
+    projectId: 'project-id',
+    itemId: 'new-item-id',
+    fieldId: 'status-field-id',
+    optionId: 'inbox-option-id',
+  })
+  assert.deepEqual(requests[3].variables, {
     projectId: 'project-id',
     itemId: 'new-item-id',
     fieldId: 'start-date-field-id',
@@ -676,6 +776,127 @@ test('rejects a missing, non-select, or Issue-level Priority field', async (t) =
   assert.equal(requests.length, 3)
 })
 
+test('maps Project Status to the authoritative Issue state', () => {
+  assert.deepEqual(issueStateForProjectStatus('Done'), {
+    state: 'closed',
+    stateReason: 'completed',
+  })
+  assert.deepEqual(issueStateForProjectStatus('No Action'), {
+    state: 'closed',
+    stateReason: 'not_planned',
+  })
+  for (const status of ['In Box', 'Backlog', 'Ready', 'In Progress', 'In Review']) {
+    assert.deepEqual(issueStateForProjectStatus(status), {
+      state: 'open',
+      stateReason: null,
+    })
+  }
+  assert.equal(issueStateForProjectStatus(null), null)
+  assert.equal(issueStateForProjectStatus('Unknown'), null)
+})
+
+test('synchronizes Issue states from Project Status', async (t) => {
+  const previousToken = process.env.GH_TOKEN
+  process.env.GH_TOKEN = 'test-token'
+  t.after(() => {
+    if (previousToken === undefined) delete process.env.GH_TOKEN
+    else process.env.GH_TOKEN = previousToken
+  })
+
+  const repository = `${repositoryOwner}/${config.repository}`
+  const items = [
+    {
+      fieldValueByName: { name: 'Done' },
+      content: {
+        __typename: 'Issue',
+        number: 1,
+        state: 'OPEN',
+        stateReason: null,
+        repository: { nameWithOwner: repository },
+      },
+    },
+    {
+      fieldValueByName: { name: 'Backlog' },
+      content: {
+        __typename: 'Issue',
+        number: 2,
+        state: 'CLOSED',
+        stateReason: 'COMPLETED',
+        repository: { nameWithOwner: repository },
+      },
+    },
+    {
+      fieldValueByName: { name: 'In Progress' },
+      content: {
+        __typename: 'Issue',
+        number: 3,
+        state: 'OPEN',
+        stateReason: null,
+        repository: { nameWithOwner: repository },
+      },
+    },
+    {
+      fieldValueByName: { name: 'Done' },
+      content: {
+        __typename: 'Issue',
+        number: 4,
+        state: 'CLOSED',
+        stateReason: 'COMPLETED',
+        repository: { nameWithOwner: repository },
+      },
+    },
+    {
+      fieldValueByName: { name: 'Done' },
+      content: {
+        __typename: 'PullRequest',
+        number: 5,
+        state: 'OPEN',
+        stateReason: null,
+        repository: { nameWithOwner: repository },
+      },
+    },
+    {
+      fieldValueByName: { name: 'Done' },
+      content: {
+        __typename: 'Issue',
+        number: 6,
+        state: 'OPEN',
+        stateReason: null,
+        repository: { nameWithOwner: 'cityofstars-UniApp/other' },
+      },
+    },
+  ]
+  const patches = []
+  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    if (url.endsWith('/graphql')) {
+      return Response.json({
+        data: {
+          organization: {
+            projectV2: {
+              title: config.projectTitle,
+              items: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: items,
+              },
+            },
+          },
+        },
+      })
+    }
+    if (options.method === 'PATCH') {
+      const number = Number(new URL(url).pathname.split('/').at(-1))
+      patches.push({ number, body: JSON.parse(options.body) })
+      return Response.json({ number })
+    }
+    return Response.json({ message: 'unexpected request' }, { status: 500 })
+  })
+
+  assert.deepEqual(await runIssueStateSync(), { scanned: 4, updated: 2 })
+  assert.deepEqual(patches, [
+    { number: 1, body: { state: 'closed', state_reason: 'completed' } },
+    { number: 2, body: { state: 'open' } },
+  ])
+})
 test('does not treat pull request references as Issue associations', () => {
   const references = {
     all: [123, 1180, 1181],
@@ -1117,6 +1338,17 @@ test('requires the governance ref so a caller cannot drift from its uses ref', (
 })
 
 
+test('declares the board-to-Issue state sync workflow', () => {
+  const source = readWorkflow('issue-state-sync.yml')
+  assert.match(source, /^name: Issue state sync$/m)
+  assert.match(source, /^  workflow_call:$/m)
+  assert.ok(source.includes('      app-client-id:\n'))
+  assert.ok(source.includes('      governance-ref:\n'))
+  assert.ok(source.includes('permission-issues: write'))
+  assert.ok(source.includes('permission-organization-projects: read'))
+  assert.ok(source.includes('run: node .governance/.github/issue-management/policy.mjs sync-issue-states'))
+  assert.doesNotMatch(source, /^  schedule:$/m)
+})
 test('runs trusted rollout selection with absent and present capability markers', { skip: process.platform === 'win32' ? 'The policy workflow executes under hosted Ubuntu bash' : false }, (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-policy-rollout-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
