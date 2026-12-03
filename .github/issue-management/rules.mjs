@@ -2,7 +2,8 @@
 
 import config from './config.mjs'
 
-const TYPES = new Set(['Idea', 'Feature', 'Bug', 'Research', 'Task'])
+const ISSUE_TYPES = ['Task', 'Bug', 'Feature']
+const ISSUE_TYPE_SET = new Set(ISSUE_TYPES)
 const PRIORITIES = ['p0', 'p1', 'p2', 'p3']
 const PR_KINDS = new Set([
   'kind/feature',
@@ -222,7 +223,9 @@ export function validateIssue(issue) {
   if (invalidLabels.length > 0) {
     errors.push(`Issue 不得使用 PR kind 或旧版标签：${invalidLabels.join(', ')}`)
   }
-  if (!TYPES.has(issue.type ?? '')) errors.push('Type 必须是五种原生英文 Type 之一')
+  if (!ISSUE_TYPE_SET.has(issue.type ?? '')) {
+    errors.push(`Type 必须为 ${ISSUE_TYPES.join('、')} 之一`)
+  }
   if (!status || !config.statuses.includes(status)) errors.push('Issue 必须在 Project 中且具有合法 Status')
   if (issue.priority !== null && !PRIORITIES.includes(issue.priority.toLowerCase())) {
     errors.push('Priority 必须为空或为 P0–P3')

@@ -142,7 +142,7 @@ const mockGraphql = (t, resolve) => {
 
 const legalIssue = {
   labels: [],
-  type: 'Idea',
+  type: 'Task',
   priority: null,
   status: 'In Review',
   state: 'open',
@@ -358,6 +358,18 @@ test('ignores Issue title, body presentation, and assignee ownership', () => {
     }),
     [],
   )
+})
+
+test('accepts only Task, Bug, and Feature Issue Types', () => {
+  for (const type of ['Task', 'Bug', 'Feature']) {
+    assert.deepEqual(validateIssue({ ...legalIssue, type }), [])
+  }
+  for (const type of ['Idea', 'Research', 'Documentation', null]) {
+    assert.ok(
+      validateIssue({ ...legalIssue, type }).includes('Type 必须为 Task、Bug、Feature 之一'),
+      String(type),
+    )
+  }
 })
 
 test('allows optional metadata in every open Status', () => {
