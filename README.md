@@ -1,14 +1,16 @@
 # governance
 
-`cityofstars-UniApp` 各仓库共用的 Issue 治理逻辑：PR 元数据策略检查 + Issue/Project 生命周期同步，并以 Project Status 为源同步 Issue 的 open/closed 状态。
+`cityofstars-UniApp` 各仓库共用的 Issue 治理逻辑：PR 元数据策略检查 + Issue/Project 生命周期同步，并以 Project Status 为源同步 Issue 的原生 Status 和 open/closed 状态。
 代码以 reusable workflow 形式提供，调用方只保留触发器和薄壳，规则只有这一份。
 
+- [docs/](docs/README.md)：workflow 流程与规划文档索引
 - [.github/issue-management/](.github/issue-management/README.md)：策略脚本、规则、测试、默认配置
-- [.github/workflows/issue-policy.yml](.github/workflows/issue-policy.yml)：`workflow_call`，PR 策略检查
-- [.github/workflows/issue-lifecycle.yml](.github/workflows/issue-lifecycle.yml)：`workflow_call`，Issue/Project 生命周期
-- [.github/workflows/issue-state-sync.yml](.github/workflows/issue-state-sync.yml)：`workflow_call`，按 Project Status 反向同步 Issue 开关状态
-- [.github/workflows/issue-state-sync-schedule.yml](.github/workflows/issue-state-sync-schedule.yml)：定时/手动触发，organization-wide 扫描
-- [WEBHOOK-SYNC-PLAN.md](WEBHOOK-SYNC-PLAN.md)：未来基于 Project webhook 的实时同步方案
+- [Issue policy](docs/workflows/issue-policy.md)：PR 策略检查
+- [Issue lifecycle](docs/workflows/issue-lifecycle.md)：Issue/Project 生命周期
+- [Issue state sync](docs/workflows/issue-state-sync.md)：Project Status 到 Issue Status/state 同步
+- [Issue state sync schedule](docs/workflows/issue-state-sync-schedule.md)：组织级定时/手动同步
+- [Test](docs/workflows/test.md)：治理代码测试
+- [Webhook 实时同步方案](docs/plan/webhook-sync-plan.md)：未来实时方案
 
 ## 接入新 repo
 
@@ -86,7 +88,7 @@ job 级 `if:` 门在 reusable workflow 里，不需要在调用方重复。
 
 `governance` 仓库本身就是全组织 Issue 状态同步的调度源：
 
-- [.github/workflows/issue-state-sync-schedule.yml](.github/workflows/issue-state-sync-schedule.yml) 直接带 `schedule` 和 `workflow_dispatch`
+- [Issue state sync schedule](docs/workflows/issue-state-sync-schedule.md) 使用 `schedule` 和 `workflow_dispatch`
 - 默认 `scope: organization`
 - 每 15 分钟扫描配置的 Project
 - 更新 Project 内所有仓库的 Issue，不需要业务仓库各自添加同步 workflow
@@ -112,7 +114,7 @@ GitHub 原生 Issue Status 没有 `In Box` 和 `Ready`，所以这两个 Project
 
 如需只同步单个仓库，可以在 reusable workflow 调用中传 `scope: repository` 和 `repository: owner/name`。
 GitHub Actions 不支持原生 `projects_v2_item` 触发器，实时 webhook 方案见
-[WEBHOOK-SYNC-PLAN.md](WEBHOOK-SYNC-PLAN.md)。
+[docs/plan/webhook-sync-plan.md](docs/plan/webhook-sync-plan.md)。
 
 `@main` 便于联调；稳定后请改用 tag（如 `@v1`）。
 

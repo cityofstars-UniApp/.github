@@ -4,7 +4,7 @@
 
 ## 目标
 
-当前的 [Issue state sync](.github/workflows/issue-state-sync.yml) 通过轮询 ProjectV2 同步 Issue 原生 Status 和 open/closed 状态。轮询存在延迟，也会产生固定 Actions 消耗。
+当前的 [Issue state sync](../../.github/workflows/issue-state-sync.yml) 通过轮询 ProjectV2 同步 Issue 原生 Status 和 open/closed 状态。轮询存在延迟，也会产生固定 Actions 消耗。
 
 未来可接入组织级 Project webhook，在 Status 变化后立即触发同步：
 
