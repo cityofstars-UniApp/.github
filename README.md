@@ -1,4 +1,4 @@
-# governance
+# .github
 
 `cityofstars-UniApp` 各仓库共用的 Issue 治理逻辑：PR 元数据策略检查 + Issue/Project 生命周期同步，并以 Project Status 为源同步 Issue 的原生 Status 和 open/closed 状态。
 代码以 reusable workflow 形式提供，调用方只保留触发器和薄壳，规则只有这一份。
@@ -50,7 +50,7 @@ permissions:
 jobs:
   policy:
     name: Issue policy
-    uses: cityofstars-UniApp/governance/.github/workflows/issue-policy.yml@main
+    uses: cityofstars-UniApp/.github/.github/workflows/issue-policy.yml@main
     with:
       app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
       governance-ref: main
@@ -73,7 +73,7 @@ permissions:
 jobs:
   lifecycle:
     name: Issue lifecycle
-    uses: cityofstars-UniApp/governance/.github/workflows/issue-lifecycle.yml@main
+    uses: cityofstars-UniApp/.github/.github/workflows/issue-lifecycle.yml@main
     with:
       app-client-id: ${{ vars.DSH_ISSUE_APP_CLIENT_ID }}
       governance-ref: main
@@ -86,7 +86,7 @@ job 级 `if:` 门在 reusable workflow 里，不需要在调用方重复。
 
 ### 4. 组织级状态同步
 
-`governance` 仓库本身就是全组织 Issue 状态同步的调度源：
+`.github` 仓库本身就是全组织 Issue 状态同步的调度源：
 
 - [Issue state sync schedule](docs/workflows/issue-state-sync-schedule.md) 使用 `schedule` 和 `workflow_dispatch`
 - 默认 `scope: organization`

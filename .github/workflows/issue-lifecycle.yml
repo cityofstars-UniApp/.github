@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       governance-ref:
-        description: Ref of cityofstars-UniApp/governance to run; must be the same ref as the caller's uses.
+        description: Ref of cityofstars-UniApp/.github to run; must be the same ref as the caller's uses.
         required: true
         type: string
       repository:
@@ -96,7 +96,7 @@ jobs:
       - name: Check out governance policy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: cityofstars-UniApp/governance
+          repository: cityofstars-UniApp/.github
           ref: ${{ inputs.governance-ref }}
           path: .governance
           persist-credentials: false

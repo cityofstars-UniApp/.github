@@ -122,7 +122,7 @@ PATCH /repos/{owner}/{repo}/issues/{number}
 
 ## 使用方式
 
-由 governance 仓库定时调用：
+由 `.github` 仓库定时调用：
 
 [Issue state sync schedule](issue-state-sync-schedule.md)
 

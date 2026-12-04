@@ -1368,7 +1368,7 @@ test('keeps trusted preflight before token minting and required policy unconditi
   )
   const [resolve, checkout, preflight, token, validate] = steps
   assert.ok(resolve.includes('TARGET_REPOSITORY: ${{ inputs.repository }}'))
-  assert.ok(checkout.includes('repository: cityofstars-UniApp/governance'))
+  assert.ok(checkout.includes('repository: cityofstars-UniApp/.github'))
   assert.ok(checkout.includes('ref: ${{ inputs.governance-ref }}'))
   assert.ok(checkout.includes('path: .governance'))
   assert.ok(checkout.includes('persist-credentials: false'))
@@ -1450,7 +1450,7 @@ test('declares the reusable board-to-Issue state sync workflow', () => {
   assert.doesNotMatch(organizationToken, /^ {10}repositories:/m)
 })
 
-test('schedules organization-wide state sync from governance', () => {
+test('schedules organization-wide state sync from the .github repository', () => {
   const source = readWorkflow('issue-state-sync-schedule.yml')
   assert.match(source, /^name: Issue state sync$/m)
   assert.match(source, /^  schedule:$/m)
@@ -1525,7 +1525,7 @@ test('allocates lifecycle runners only for relevant reviews and PR body edits', 
     ),
   )
   assert.ok(beforeSteps.includes('      cancel-in-progress: false'))
-  assert.ok(source.includes('repository: cityofstars-UniApp/governance'))
+  assert.ok(source.includes('repository: cityofstars-UniApp/.github'))
   assert.ok(source.includes('ref: ${{ inputs.governance-ref }}'))
   assert.ok(source.includes('persist-credentials: false'))
   assert.ok(source.includes('run: node .governance/.github/issue-management/policy.mjs lifecycle'))

@@ -5,7 +5,7 @@
 - Workflow 文件：[issue-state-sync-schedule.yml](../../.github/workflows/issue-state-sync-schedule.yml)
 - 类型：普通 schedule/manual workflow
 - 调用的 reusable workflow：[issue-state-sync.yml](issue-state-sync.md)
-- 运行位置：`cityofstars-UniApp/governance`
+- 运行位置：`cityofstars-UniApp/.github`
 
 ## 作用
 
@@ -56,7 +56,7 @@ secrets: inherit
 
 ## 手动运行
 
-在 governance 仓库：
+在 `.github` 仓库：
 
 1. 打开 Actions。
 2. 选择 **Issue state sync**。
