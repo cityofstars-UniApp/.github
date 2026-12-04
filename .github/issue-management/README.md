@@ -23,7 +23,7 @@ Contributors can link Issues as context without coupling pull-request validation
 <a id="pull-request-policy"></a>
 ## Pull-request policy
 
-[Issue policy](../workflows/issue-policy.yml) applies to non-draft, human-authored PRs with a requested review or submitted review. Exempt PRs finish successfully without resolving Issue references, minting a Project App token, or querying ProjectV2. Eligibility uses live repository state before expensive reads; the required job remains present for subscribed events. Final validation re-reads live state: preflight is not a cached verdict or an exemption for metadata edits.
+[Issue policy](../workflows/issue-policy.yml) validates the organization PR template for every non-draft PR, including Bot/App PRs. Its older Issue-reference, label, and Priority rules apply to non-draft, human-authored PRs with a requested review or submitted review. Exempt PRs finish successfully without resolving Issue references, minting a Project App token, or querying ProjectV2. Eligibility uses live repository state before expensive reads; the required job remains present for subscribed events. Final validation re-reads live state: preflight is not a cached verdict or an exemption for metadata edits.
 
 Selective preflight requires [selective-preflight.json](selective-preflight.json) in the trusted checkout. Without that marker, the workflow preserves legacy behavior: human PRs receive a Project token and full legacy validation; Bot/App PRs skip both. A failed supported preflight fails the job rather than falling back.
 
@@ -93,7 +93,7 @@ Maintainers reuse the owning module directly; [policy.mjs](policy.mjs) only read
 <details>
 <summary>Implementation owners</summary>
 
-[config.mjs](config.mjs) resolves configuration from [config.json](config.json) and environment overrides. [rules.mjs](rules.mjs) owns pure validation, reference parsing, status decisions, and date conversion. [github.mjs](github.mjs) owns credential selection, REST/GraphQL transport, Issue/Project reads, and Project membership and field writes.
+[config.mjs](config.mjs) resolves configuration from [config.json](config.json) and environment overrides. [rules.mjs](rules.mjs) owns pure validation, PR-template validation, reference parsing, status decisions, and date conversion. [github.mjs](github.mjs) owns credential selection, REST/GraphQL transport, Issue/Project reads, and Project membership and field writes.
 
 [pull-request.mjs](pull-request.mjs) assembles read-only PR snapshots and runs policy preflight and validation, including their workflow outputs. [lifecycle.mjs](lifecycle.mjs) reuses the PR reference reader and shared rules to coordinate Project mutations, Issue label repairs, and audit comments. [state-sync.mjs](state-sync.mjs) reads Project items and applies Status-derived Issue state changes. Snapshot readers do not mutate GitHub; the shared transport also supports writes, so importing it does not restrict a caller's permissions.
 
@@ -110,7 +110,7 @@ The focused, keyless policy suite runs from this repository root:
 node --test .github/issue-management/policy.test.mjs
 ```
 
-The suite covers validation, transport, snapshots, lifecycle dispatch, Project-to-Issue state sync, and all three reusable workflows. Editorial assertions about `ISSUE_TEMPLATE`, the PR template, and the `dsh-pr-description` skill describe the calling repository and skip when those paths are absent; the bash rollout simulation skips on Windows. Local tests do not establish live GitHub delivery, App installation access, or actual runner cost; maintainers verify those in Actions.
+The suite covers metadata and PR-template validation, transport, snapshots, lifecycle dispatch, Project-to-Issue state sync, and all three reusable workflows. Editorial assertions about `ISSUE_TEMPLATE`, the PR template, and the `dsh-pr-description` skill describe the calling repository and skip when those paths are absent; the bash rollout simulation skips on Windows. Local tests do not establish live GitHub delivery, App installation access, or actual runner cost; maintainers verify those in Actions.
 
 -----
 

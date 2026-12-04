@@ -24,6 +24,7 @@ node --test .github/issue-management/policy.test.mjs
 ## 覆盖范围
 
 - PR 标签、Issue 引用和 Priority 校验
+- PR 模板标题、章节内容、Proof 和 AI declaration 校验
 - 引用解析
 - Project 读取和字段校验
 - Issue lifecycle 状态推进与审计

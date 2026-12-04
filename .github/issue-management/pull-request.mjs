@@ -10,6 +10,7 @@ import {
   retainIssueReferences,
   requiresPullRequestPolicy,
   validatePullRequest,
+  validatePullRequestTemplate,
 } from './rules.mjs'
 
 /**
@@ -48,6 +49,7 @@ export async function pullRequestSnapshot(number, includeProject = true) {
   const snapshot = {
     number,
     isDraft: pull.draft,
+    body: pull.body ?? '',
     authorType: pull.user?.type ?? 'User',
     reviewRequestCount: 0,
     reviewCount: 0,
@@ -115,12 +117,12 @@ export async function runPullRequestPreflight(event) {
  */
 export async function runPullRequestCheck(event) {
   const pull = await pullRequestSnapshot(event.pull_request.number)
-  const errors = validatePullRequest(pull)
+  const errors = [...validatePullRequestTemplate(pull), ...validatePullRequest(pull)]
   if (errors.length > 0) {
     for (const error of errors) process.stdout.write(`::error::${error}\n`)
     throw new Error(`Issue policy 未通过，共 ${errors.length} 项`)
   }
   process.stdout.write(
-    requiresPullRequestPolicy(pull) ? 'Issue policy 通过。\n' : EXEMPT_MESSAGE,
+    `${requiresPullRequestPolicy(pull) ? 'Issue policy 通过。\n' : EXEMPT_MESSAGE}PR template 通过。\n`,
   )
 }

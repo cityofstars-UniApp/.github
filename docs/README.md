@@ -12,6 +12,10 @@
 | `Issue state sync` | 定时/手动调度 workflow | [issue-state-sync-schedule.md](workflows/issue-state-sync-schedule.md) |
 | `Test` | 普通 CI workflow | [test.md](workflows/test.md) |
 
+## 共享标准
+
+- [PR Description 规范](pr-description.md)：组织级模板、skill 与校验
+
 ## 规划文档
 
 - [Project Webhook 实时同步方案](plan/webhook-sync-plan.md)

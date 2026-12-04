@@ -11,7 +11,7 @@
 
 `Issue policy` 是 PR 的元数据治理检查，通常作为 branch protection 的 required check。
 
-它负责确认：
+它对每个非 Draft PR 校验组织 PR 模板，包括 Bot/App PR。另对进入 review 的 PR 确认：
 
 - PR 是否引用了同仓库 Issue
 - PR 标签是否完整、合法
@@ -52,7 +52,7 @@ on:
 - 作者不是 Bot 或 App
 - 已请求 review，或已经存在 review
 
-其余 PR 会成功结束，通常不解析 Issue 引用，也不申请 Project token。
+其余 PR 的元数据规则会豁免，但非 Draft PR 仍会校验 PR 模板。Draft PR 在 `ready_for_review` 后重新校验。
 
 ## 输入与权限
 
@@ -92,6 +92,16 @@ pull-requests: read
 5. 运行 `pr` 重新读取当前 GitHub 状态并执行最终校验。
 
 preflight 不是缓存结果，也不能替代最终校验。
+
+## PR 模板规则
+
+- 必须依次包含 `## Motivation`、`## Changes`、`## Testing`、`## AI Usage`
+- 每个章节必须有非注释内容
+- Testing 必须包含 `<details><summary>Proof</summary>` 证据块
+- AI Usage 必须包含一对有序的 `ai-declaration` 标记
+- 不得保留 `待填级别`、`待填说明`、`?%` 等占位符
+
+详细标准见 [PR Description 规范](../pr-description.md)。
 
 ## PR 规则
 

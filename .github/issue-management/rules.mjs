@@ -286,6 +286,89 @@ export function isInvalidIssueLabel(label) {
   return label.startsWith('kind/') || LEGACY_LABELS.has(label)
 }
 
+const PR_TEMPLATE_HEADINGS = ['Motivation', 'Changes', 'Testing', 'AI Usage']
+const PR_AI_PLACEHOLDERS = ['待填级别', '待填说明', '?%']
+
+function pullRequestSections(body) {
+  const sections = new Map()
+  const headings = []
+  let current = null
+  let fence = null
+  let inComment = false
+  for (const line of body.split(/\r?\n/)) {
+    if (inComment) {
+      if (current) sections.get(current).push(line)
+      if (line.includes('-->')) inComment = false
+      continue
+    }
+    if (!fence && /^\s*<!--/.test(line) && !line.includes('-->')) {
+      inComment = true
+      if (current) sections.get(current).push(line)
+      continue
+    }
+    const fenceMarker = line.match(/^\s*(`{3,}|~{3,})/)
+    if (fenceMarker) {
+      if (fence === null) fence = fenceMarker[1][0]
+      else if (fenceMarker[1][0] === fence) fence = null
+      if (current) sections.get(current).push(line)
+      continue
+    }
+    if (!fence) {
+      const heading = line.match(/^## (.+?)\s*$/)
+      if (heading) {
+        current = heading[1]
+        headings.push(current)
+        sections.set(current, [])
+        continue
+      }
+    }
+    if (current) sections.get(current).push(line)
+  }
+  return { headings, sections }
+}
+
+/**
+ * Validate that a non-draft PR body follows the organization PR template.
+ * @param {{isDraft: boolean, body: string}} pull Pull-request snapshot.
+ * @returns {string[]} Validation errors.
+ */
+export function validatePullRequestTemplate({ isDraft, body = '' }) {
+  if (isDraft) return []
+  const errors = []
+  const { headings, sections } = pullRequestSections(body)
+  const expected = PR_TEMPLATE_HEADINGS.map((heading) => `## ${heading}`)
+  const actual = headings.map((heading) => `## ${heading}`)
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    errors.push(`PR 正文必须依次包含且仅包含以下二级标题：${expected.join('、')}`)
+  }
+
+  for (const heading of PR_TEMPLATE_HEADINGS) {
+    const raw = sections.get(heading)?.join('\n') ?? ''
+    const content = raw.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim()
+    if (!content) errors.push(`PR 的 ${heading} 章节不能为空`)
+  }
+
+  const testing = sections.get('Testing')?.join('\n') ?? ''
+  if (
+    testing &&
+    !/<details>\s*<summary>Proof<\/summary>[\s\S]*?<\/details>/i.test(testing)
+  ) {
+    errors.push('PR 的 Testing 章节必须包含 <details><summary>Proof</summary> 证据块')
+  }
+
+  const aiUsage = sections.get('AI Usage')?.join('\n') ?? ''
+  const startCount = (aiUsage.match(/<!-- ai-declaration:start -->/g) ?? []).length
+  const endCount = (aiUsage.match(/<!-- ai-declaration:end -->/g) ?? []).length
+  const startIndex = aiUsage.indexOf('<!-- ai-declaration:start -->')
+  const endIndex = aiUsage.indexOf('<!-- ai-declaration:end -->')
+  if (startCount !== 1 || endCount !== 1 || startIndex < 0 || endIndex < startIndex) {
+    errors.push('PR 的 AI Usage 必须包含一对有序的 ai-declaration 标记')
+  }
+  for (const placeholder of PR_AI_PLACEHOLDERS) {
+    if (body.includes(placeholder)) errors.push(`PR 正文仍包含占位符：${placeholder}`)
+  }
+  return errors
+}
 /**
  * Validate PR metadata and its referenced Issues.
  * @param {{authorType: string, labels: string[], references: ReturnType<typeof parseReferences>, issues: Map<number, {priority: string|null}>}} input PR snapshot.

@@ -4,6 +4,7 @@
 代码以 reusable workflow 形式提供，调用方只保留触发器和薄壳，规则只有这一份。
 
 - [docs/](docs/README.md)：workflow 流程与规划文档索引
+- [PR Description 标准](docs/pr-description.md)：组织级模板、skill 与校验
 - [.github/issue-management/](.github/issue-management/README.md)：策略脚本、规则、测试、默认配置
 - [Issue policy](docs/workflows/issue-policy.md)：PR 策略检查
 - [Issue lifecycle](docs/workflows/issue-lifecycle.md)：Issue/Project 生命周期
@@ -18,7 +19,7 @@
 
 App（登录名默认 `uniapp-issue-management`）必须在 Settings → GitHub Apps → 该 App → Install App 中
 对本组织选择 **All repositories**，否则新 repo 拿不到 token，`Issue lifecycle` 和 `Issue state sync` 会在创建 token 时失败。
-`issue-policy` 只需 Issues + Organization Projects **读**权限；`issue-lifecycle` 需要
+`Issue policy` 同时校验非 Draft PR 的组织级 PR 模板，包括 Bot/App 创建的 PR。`issue-policy` 只需 Issues + Organization Projects **读**权限；`issue-lifecycle` 需要
 Issues + Organization Projects **写**权限（它要 `addProjectV2ItemById` / `updateProjectV2ItemFieldValue`）；
 `issue-state-sync` 需要 Issues **写**权限和 Organization Projects **读**权限。
 

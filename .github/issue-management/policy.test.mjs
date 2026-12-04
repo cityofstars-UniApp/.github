@@ -39,6 +39,7 @@ import {
   requiresPullRequestPolicy,
   validateIssue,
   validatePullRequest,
+  validatePullRequestTemplate,
 } from './rules.mjs'
 import { runIssueStateSync } from './state-sync.mjs'
 
@@ -193,8 +194,38 @@ const legacyLabels = [
   'web-search',
 ]
 
+const validPullRequestBody = (motivation = 'Refs #2') => `## Motivation
+
+${motivation}
+
+## Changes
+
+Behavior changes: verified fixture behavior.
+
+## Testing
+
+- \`node --test\`: covers the fixture behavior.
+
+  <details>
+  <summary>Proof</summary>
+
+  Tests passed.
+
+  </details>
+
+## AI Usage
+
+<!-- ai-declaration:start -->
+**AI declaration** (v0.1.2): \`pair\`
+<!-- ai-declaration:end -->
+
+| 阶段 | 级别 | AI 参与度 | 决策记录 |
+|:--|:--|--:|:--|
+| implementation 技术实现 | pair 人工引导 | 40% | The Agent implemented the fixture. |
+`
 const reviewedPull = (labels) => ({
   isDraft: false,
+  body: validPullRequestBody(),
   authorType: 'User',
   reviewRequestCount: 1,
   reviewCount: 0,
@@ -1041,6 +1072,83 @@ test('enforces highest resolving Priority without Type or area synchronization',
   )
 })
 
+test('validates the complete organization pull request body', () => {
+  assert.deepEqual(
+    validatePullRequestTemplate({ isDraft: false, body: validPullRequestBody() }),
+    [],
+  )
+  assert.deepEqual(
+    validatePullRequestTemplate({
+      isDraft: false,
+      body: validPullRequestBody().replace(
+        'Behavior changes: verified fixture behavior.',
+        '```md\n## Not a section\n```\n\nBehavior changes: verified fixture behavior.',
+      ),
+    }),
+    [],
+  )
+  assert.deepEqual(
+    validatePullRequestTemplate({ isDraft: true, body: 'not ready' }),
+    [],
+  )
+})
+
+test('rejects missing, reordered, empty, and placeholder PR sections', () => {
+  const missing = validPullRequestBody().replace('## Changes', '## Change')
+  assert.ok(
+    validatePullRequestTemplate({ isDraft: false, body: missing }).some((error) =>
+      error.includes('二级标题'),
+    ),
+  )
+
+  const reordered = validPullRequestBody()
+    .replace('## Changes\n\nBehavior changes: verified fixture behavior.\n\n', '')
+    .replace('## AI Usage', '## Changes\n\nMoved.\n\n## AI Usage')
+  assert.ok(
+    validatePullRequestTemplate({ isDraft: false, body: reordered }).some((error) =>
+      error.includes('二级标题'),
+    ),
+  )
+
+  const empty = validPullRequestBody().replace(
+    'Behavior changes: verified fixture behavior.',
+    '<!-- only a comment -->',
+  )
+  assert.ok(
+    validatePullRequestTemplate({ isDraft: false, body: empty }).includes(
+      'PR 的 Changes 章节不能为空',
+    ),
+  )
+
+  const placeholder = validPullRequestBody().replace('pair 人工引导', '待填级别')
+  assert.ok(
+    validatePullRequestTemplate({ isDraft: false, body: placeholder }).includes(
+      'PR 正文仍包含占位符：待填级别',
+    ),
+  )
+})
+
+test('requires Testing proof and ordered AI declaration markers', () => {
+  const noProof = validPullRequestBody().replace(
+    /  <details>\n  <summary>Proof<\/summary>\n\n  Tests passed\.\n\n  <\/details>/,
+    '',
+  )
+  assert.ok(
+    validatePullRequestTemplate({ isDraft: false, body: noProof }).includes(
+      'PR 的 Testing 章节必须包含 <details><summary>Proof</summary> 证据块',
+    ),
+  )
+
+  const markerOrder = validPullRequestBody()
+    .replace('<!-- ai-declaration:start -->', '<!-- marker -->')
+    .replace('<!-- ai-declaration:end -->', '<!-- ai-declaration:start -->')
+    .replace('<!-- marker -->', '<!-- ai-declaration:end -->')
+  assert.ok(
+    validatePullRequestTemplate({ isDraft: false, body: markerOrder }).some((error) =>
+      error.includes('ai-declaration 标记'),
+    ),
+  )
+})
 test('requires policy only after a human PR enters review', () => {
   assert.equal(
     requiresPullRequestPolicy({
@@ -1239,7 +1347,7 @@ const mockPolicyApi = (t, { pull = {}, requested = true, reviews = [], issues = 
     const path = new URL(url).pathname + new URL(url).search
     requests.push(path)
     if (path.endsWith('/pulls/10')) return Response.json({
-      draft: false, user: { type: 'User' }, body: 'Refs #2',
+      draft: false, user: { type: 'User' }, body: validPullRequestBody(),
       labels: [{ name: 'kind/cleanup' }, { name: 'area/infra' }], ...pull,
     })
     if (path.endsWith('/requested_reviewers')) {
@@ -1266,19 +1374,31 @@ for (const [name, pull, requested, count] of [
   ['not reviewed', {}, false, 3],
 ]) {
   test('reads no Issue or Project for a currently exempt ' + name + ' PR', async (t) => {
-    const fixture = mockPolicyApi(t, { pull: { body: 'Fixes #999', ...pull }, requested })
+    const fixture = mockPolicyApi(t, { pull, requested })
     const event = { pull_request: { number: 10, draft: false, user: { type: 'User' } } }
     assert.deepEqual(await runPullRequestPreflight(event), { eligible: false, needsProject: false })
     assert.equal(fixture.requests.length, count)
     assert.equal(fixture.workflowOutput(), 'eligible=false\nexempt=true\nneeds-project=false\n')
     await runPullRequestCheck(event)
     assert.equal(fixture.requests.length, count * 2)
-    assert.ok(fixture.output.every((text) => text.includes('Issue policy exempt')))
+    assert.ok(fixture.output.join('').includes('Issue policy exempt'))
   })
 }
 
+for (const type of ['Bot', 'App']) {
+  test(`validates the PR template for non-draft ${type} PRs`, async (t) => {
+    const fixture = mockPolicyApi(t, {
+      pull: { user: { type }, body: 'Unexpected template' },
+    })
+    await assert.rejects(
+      runPullRequestCheck({ pull_request: { number: 10 } }),
+      /Issue policy 未通过/,
+    )
+    assert.match(fixture.output.join(''), /PR 正文必须依次包含/)
+  })
+}
 test('validates informational Issues and ignores PR numbers without Project reads', async (t) => {
-  const fixture = mockPolicyApi(t, { pull: { body: 'Refs #2; Fixes #3' }, issues: { 2: {}, 3: { pull_request: {} } } })
+  const fixture = mockPolicyApi(t, { pull: { body: validPullRequestBody('Refs #2; Fixes #3') }, issues: { 2: {}, 3: { pull_request: {} } } })
   const event = { pull_request: { number: 10, draft: true, body: 'Fixes #999' } }
   assert.deepEqual(await runPullRequestPreflight(event), { eligible: true, needsProject: false })
   assert.equal(fixture.requests.length, 5)
@@ -1579,6 +1699,7 @@ test('reads policy snapshots in reference order and only resolving Project prior
   assert.deepEqual(await pullRequestSnapshot(10), {
     number: 10,
     isDraft: false,
+    body: 'Refs #4; Fixes #3; Fixes #2',
     authorType: 'User',
     reviewRequestCount: 1,
     reviewCount: 0,

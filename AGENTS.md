@@ -6,7 +6,7 @@ This repository contains shared GitHub governance automation for `cityofstars-Un
 
 Primary responsibilities:
 
-- PR metadata policy checks
+- PR metadata and organization PR-template checks
 - ProjectV2 lifecycle updates from Issue and PR events
 - Project Status to native GitHub Issue Status/state synchronization
 - Workflow tests and documentation
@@ -17,6 +17,8 @@ Project Status is the source of truth for Issue Status and open/closed state.
 
 - `.github/workflows/`: reusable and directly triggered GitHub Actions workflows
 - `.github/issue-management/`: policy implementation, configuration, and tests
+- `.github/pull_request_template.md`: canonical organization PR template
+- `.agents/skills/dsh-pr-description/SKILL.md`: canonical PR description skill
 - `docs/README.md`: documentation index
 - `docs/workflows/`: one Markdown file per workflow
 - `docs/plan/`: design and future implementation plans
@@ -56,6 +58,8 @@ The suite is expected to run without a GitHub token or network access. Tests tha
 
 - The reusable workflow definition ref and `governance-ref` input must point to the same ref. Never update only one.
 - Keep third-party actions pinned to a full commit SHA.
+- The existing `Issue policy` check validates PR template headings and content for every non-draft PR, including Bot/App PRs.
+- Consumer repositories should keep a pointer skill under `.agents/skills`, not duplicate the canonical template or full skill.
 - Do not expose or print secrets, installation tokens, private keys, or raw authorization headers.
 - Keep workflow inputs backward compatible unless the migration is intentional and documented.
 - Preserve least privilege:
