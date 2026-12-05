@@ -16,6 +16,7 @@
 
 - [PR Description 规范](pr-description.md)：组织级模板、skill 与校验
 - [Issue Template Skill](../.agents/skills/dsh-issue-template/SKILL.md)：Task/Bug/Feature 模板与 `gh` 用法
+- [Rebase PR Skill](../.agents/skills/rebase-pr/SKILL.md)：验证 Issue、rebase merge、清理分支与 worktree
 
 ## 规划文档
 
