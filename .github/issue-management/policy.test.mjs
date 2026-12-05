@@ -301,6 +301,18 @@ test('keeps the pull request template aligned with the dsh-pr-description skill'
   assert.equal(source.match(/<details>/g)?.length, 1)
   assert.equal(source.match(/<\/details>/g)?.length, 1)
 
+  assert.match(
+    skill,
+    /When updating a multiline body, write the complete Markdown to a UTF-8 file and pass it with `--body-file`\./,
+  )
+  assert.match(
+    skill,
+    /Do not capture multiline shell output into a variable and rewrite it/,
+  )
+  assert.match(
+    skill,
+    /read the body back from GitHub and confirm that the four section headings, lists, tables, `<details>` blocks, and AI declaration markers remain intact/,
+  )
   const stagesSection = skill.match(/^### Stages and criteria\n([\s\S]*?)(?=^### )/m)?.[1]
   assert.ok(stagesSection, 'the skill has a Stages and criteria section')
   const skillStages = [...stagesSection.matchAll(/^\*\*(.+?)\*\*:/gm)].map(([, stage]) => stage)
