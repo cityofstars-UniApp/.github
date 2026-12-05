@@ -398,6 +398,26 @@ test('keeps the pull request template aligned with the dsh-pr-description skill'
   }
 })
 
+test('keeps the Issue-template skill aligned with canonical templates', () => {
+  const skill = readFileSync(
+    new URL('../../.agents/skills/dsh-issue-template/SKILL.md', import.meta.url),
+    'utf8',
+  )
+  assert.match(skill, /There are exactly three supported Issue types:/)
+  for (const type of ['Task', 'Bug', 'Feature']) {
+    assert.ok(skill.includes(`- \`${type}\``), type)
+  }
+  for (const file of ['task.md', 'bug.md', 'feature.md']) {
+    assert.ok(
+      skill.includes(
+        `https://raw.githubusercontent.com/cityofstars-UniApp/.github/main/.github/ISSUE_TEMPLATE/${file}`,
+      ),
+      file,
+    )
+  }
+  assert.ok(skill.includes('--body-file <filled-template.md>'))
+  assert.ok(skill.includes('--type Task'))
+})
 test('ignores Issue title, body presentation, and assignee ownership', () => {
   assert.deepEqual(
     validateIssue({

@@ -5,6 +5,7 @@
 
 - [docs/](docs/README.md)：workflow 流程与规划文档索引
 - [PR Description 标准](docs/pr-description.md)：组织级模板、skill 与校验
+- [Issue Template Skill](.agents/skills/dsh-issue-template/SKILL.md)：Task/Bug/Feature 模板与 `gh` 用法
 - [.github/issue-management/](.github/issue-management/README.md)：策略脚本、规则、测试、默认配置
 - [Issue policy](docs/workflows/issue-policy.md)：PR 策略检查
 - [Issue lifecycle](docs/workflows/issue-lifecycle.md)：Issue/Project 生命周期

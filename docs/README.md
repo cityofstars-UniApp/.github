@@ -15,6 +15,7 @@
 ## 共享标准
 
 - [PR Description 规范](pr-description.md)：组织级模板、skill 与校验
+- [Issue Template Skill](../.agents/skills/dsh-issue-template/SKILL.md)：Task/Bug/Feature 模板与 `gh` 用法
 
 ## 规划文档
 

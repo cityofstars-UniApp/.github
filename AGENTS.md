@@ -19,6 +19,7 @@ Project Status is the source of truth for Issue Status and open/closed state.
 - `.github/issue-management/`: policy implementation, configuration, and tests
 - `.github/pull_request_template.md`: canonical organization PR template
 - `.agents/skills/dsh-pr-description/SKILL.md`: canonical PR description skill
+- `.agents/skills/dsh-issue-template/SKILL.md`: canonical Issue-template skill
 - `docs/README.md`: documentation index
 - `docs/workflows/`: one Markdown file per workflow
 - `docs/plan/`: design and future implementation plans
